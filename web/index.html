@@ -324,6 +324,7 @@ function cuadro(ahora) {
 function cadaSegundo(ahora) {
   if (ahora - minuto > 60000) minuto = ahora, mundo.ponHora();
   lectura();
+  mundo.e.piensa(pidiendo ? 1 : 0);
   // Si nadie habla con él, el universo improvisa. Es el mismo instinto que lleva la placa.
   if ($('instinto').checked && !pidiendo && ahora - ultimaVez > 45000 && mundo.e.improvisa(240)) siguiente();
 }
@@ -415,6 +416,7 @@ async function ponTalla(t) {
   const [w, h] = t.split('x').map(v => parseInt(v));
   const m = await Mundo.nuevo(w, h, 400);
   m.e.inclina(Math.sin(giro), Math.cos(giro));
+  m.e.redonda(t.endsWith('r') ? 1 : 0);
   lienzo.width = w; lienzo.height = h;
   for (const x of ['modulo', 'halo']) $(x).classList.toggle('redonda', t.endsWith('r'));
   mundo = m;

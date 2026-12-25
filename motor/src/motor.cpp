@@ -24,9 +24,9 @@ bool Motor::iniciar(int ancho, int alto, int maxParticulas, Reserva reserva) {
 
   bool ok = true;
   bytesUsados = 0;
-  auto pide = [&](size_t n) -> void* {
+  auto pide = [&](size_t n, bool enteros = false) -> void* {
     n = (n + 7) & ~(size_t)7;
-    void* p = reserva(n);
+    void* p = reserva(n, enteros);
     if (!p) ok = false;
     else pon(p, 0, n);
     bytesUsados += (int)n;
@@ -36,8 +36,8 @@ bool Motor::iniciar(int ancho, int alto, int maxParticulas, Reserva reserva) {
   g = (u8*)pide(celdas + 8);  // lo primero: es el bloque más grande
   mascMov = 1023;
   while (mascMov < 25 * S) mascMov = mascMov * 2 + 1;
-  mov = (u32*)pide((mascMov + 1) / 8);
-  T = (float*)pide(nb * 4);
+  mov = (u32*)pide((mascMov + 1) / 8, true);
+  T = (Flot*)pide(nb * 4, true);
   ac = (u16*)pide(nb * 6);
   luz = (u8*)pide(nb * 3);
   cieloA = (u8*)pide(nb);
@@ -45,14 +45,14 @@ bool Motor::iniciar(int ancho, int alto, int maxParticulas, Reserva reserva) {
   gAng = (u8*)pide(nb);
   vAng = (u8*)pide(nb);
   vMag = (u8*)pide(nb);
-  ux = (float*)pide(nf * 4);
-  uy = (float*)pide(nf * 4);
-  pres = (float*)pide(nf * 4);
-  aux = (float*)pide(nf * 4);
-  auy = (float*)pide(nf * 4);
-  fx = (float*)pide(nf * 4);
-  fy = (float*)pide(nf * 4);
-  part = (Part*)pide(maxPart * sizeof(Part));
+  ux = (Flot*)pide(nf * 4, true);
+  uy = (Flot*)pide(nf * 4, true);
+  pres = (Flot*)pide(nf * 4, true);
+  aux = (Flot*)pide(nf * 4, true);
+  auy = (Flot*)pide(nf * 4, true);
+  fx = (Flot*)pide(nf * 4, true);
+  fy = (Flot*)pide(nf * 4, true);
+  part = (Part*)pide(maxPart * sizeof(Part), true);
   sigue = (u16*)pide(maxPart * 2);
   cabeza = (u16*)pide(ncx * ncy * 2);
   alturas = (i16*)pide(w * 2);
@@ -87,9 +87,10 @@ void Motor::toque(int x, int y, bool pulsado) {
       toqueY = y * 100.0f / h;
       // ¿Está contestando a una pregunta?
       if (nOpcion > 0) {
-        const int alto_ = mayor(22, h / 8), y1 = h - 6, y0 = y1 - alto_;
-        if (y >= y0 - 6) {
-          int k = entre(x * nOpcion / w, 0, nOpcion - 1);
+        int ya, yb, corte[4], k = 0;
+        const int n_ = botonera(ya, yb, corte);
+        if (y >= ya - 6) {
+          while (k < n_ - 1 && x >= corte[k + 1]) k++;
           char b[sizeof(Evento::texto)];  // "opción|pregunta"
           copiaTexto(b, opcion[k], sizeof b);
           int n = largo(b);
@@ -186,6 +187,8 @@ void Motor::tick() {
     sacudeX = entre(azar.hasta(2 * a + 1) - a, -3, 3);
     if (temblor <= 0) sacudeX = 0;
   }
+  chispa += ((pensando ? 1.0f : 0.0f) - chispa) * 0.12f;
+  if (chispa > 0.01f) chispaS += 0.4f / TPS;
   if (narraT > 0) {
     narraT -= 1.0f / TPS;
     if (narraN < 400) narraN++;

@@ -41,7 +41,7 @@ static const NombreVar VARIABLES[] = {
     {"x", V_X},           {"y", V_Y},          {"r", V_R},          {"a", V_A},
     {"t", V_T},           {"tx", V_TX},        {"ty", V_TY},        {"hora", V_HORA},
     {"minuto", V_MINUTO}, {"segundo", V_SEGUNDO}, {"cambio", V_CAMBIO}, {"vivos", V_VIVOS},
-    {"calor", V_CALOR},   {"i", V_I},
+    {"calor", V_CALOR},   {"i", V_I},           {"sala", V_SALA},
 };
 
 struct Compilador {

@@ -82,9 +82,9 @@ void Motor::pasoAire() {
   if (!caliente && !hayFuerza && mayorU < 0.02f) {  // aire en calma: nada que calcular
     if (aireVivo) {
       pon(vMag, 0, nb);
-      pon(ux, 0, nf * 4);
-      pon(uy, 0, nf * 4);
-      pon(pres, 0, nf * 4);
+      ceros(ux, nf);
+      ceros(uy, nf);
+      ceros(pres, nf);
       aireVivo = false;
     }
     return;
@@ -104,7 +104,7 @@ void Motor::pasoAire() {
       aux[c] = ux[A] * ka + ux[B] * kb + ux[C] * kc + ux[D] * kd;
       auy[c] = uy[A] * ka + uy[B] * kb + uy[C] * kc + uy[D] * kd;
     }
-  float* q = ux;
+  Flot* q = ux;
   ux = aux;
   aux = q;
   q = uy;

@@ -16,6 +16,16 @@ datos = {
     "guia": (raiz / "docs/GENESIS.md").read_text(encoding="utf8"),
     "motor": base64.b64encode((raiz / "web/motor.wasm").read_bytes()).decode(),
 }
+# Los mismos universos, para la flash de la placa.
+cabecera = raiz / "firmware/src/universos.h"
+cabecera.write_text(
+    "// Generado por herramientas/datos.py a partir de universos/. No se edita a mano.\n#pragma once\n"
+    "struct DeFabrica { const char *id, *texto; };\nstatic const DeFabrica DE_FABRICA[] = {\n"
+    + "".join(f'    {{"{u["id"]}", R"GEN({u["codigo"]}\n)GEN"}},\n' for u in universos)
+    + "};\nconstexpr int N_DE_FABRICA = sizeof DE_FABRICA / sizeof DE_FABRICA[0];\n",
+    encoding="utf8",
+)
+
 salida = raiz / "web/datos.js"
 salida.write_text(
     "// Generado por herramientas/datos.py. No se edita a mano.\nwindow.DEMIURGO = "

@@ -21,6 +21,7 @@ enum Variable : u8 {
   V_VIVOS,    // criaturas vivas en total
   V_CALOR,    // temperatura media en °C
   V_I,        // vuelta de REPITE, desde 0
+  V_SALA,     // luz de la habitación, 0..100 (100 si la placa no tiene sensor)
   N_VARIABLES
 };
 

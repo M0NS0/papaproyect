@@ -32,6 +32,7 @@ static const Impulso IMPULSOS[] = {
     {3, 0, "vivos>60", "EXPLOTA rnd(20,80) rnd(20,80) 14"},
     {2, 0, "vivos>8", "DI \"Hay {vivos} vidas en este cristal.\""},
     {2, UNA_VEZ, "hora>=21 o hora<6", "DI \"Son las {reloj}. Casi nadie mira.\""},
+    {9, UNA_VEZ, "sala<12", "DI \"Se ha hecho de noche en tu lado.\"|LUZ 14|CIELO #02040b #060a18 #0c1226 estrellas=50"},
     {2, 0, "cambio<3", "DI \"Demasiado silencio.\"|TIEMBLA 6 1.5|EXPLOTA rnd(20,80) rnd(30,80) 9"},
     {1, 0, "1", "DESTELLO #ffffff|EXPLOTA rnd(20,80) rnd(30,80) 7"},
 };

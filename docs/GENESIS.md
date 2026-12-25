@@ -122,7 +122,7 @@ Los reflejos viven en el chip y hacen que el universo siga solo. Lo que va detr�
 
 ## Fórmulas
 
-- Variables: `x y` (0 en el centro, ±1 en el lado corto, `y` hacia abajo), `r` distancia al centro, `a` ángulo, `t` segundos, `tx ty` último toque en %, `hora minuto segundo`, `cambio` 0..100, `vivos`, `calor`, `i`. El nombre de una materia vale su % de pantalla; el de una criatura, cuántas hay.
+- Variables: `x y` (0 en el centro, ±1 en el lado corto, `y` hacia abajo), `r` distancia al centro, `a` ángulo, `t` segundos, `tx ty` último toque en %, `hora minuto segundo`, `cambio` 0..100, `vivos`, `calor`, `i`, `sala` luz de la habitación 0..100 (`CUANDO sala<12 HAZ …`: alguien ha apagado la luz; sin sensor vale 100). El nombre de una materia vale su % de pantalla; el de una criatura, cuántas hay.
 - `+ - * / % ^ < > == y o`, y comparaciones seguidas `0.3<r<0.5`. Verdadero vale 1.
 - `sin cos tan abs sqrt exp log floor ceil round fract min max atan2 hypot mod clamp mix step ruido(x,y) rnd(a,b) pi`.
 

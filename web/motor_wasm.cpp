@@ -24,7 +24,7 @@ inline void* operator new(size_t, void* p) noexcept { return p; }
 
 // Memoria: se pide y no se devuelve. Para otra pantalla se crea otra instancia.
 static size_t cima = 0;
-static void* pide(size_t n) {
+static void* pide(size_t n, bool = false) {
   if (!cima) cima = (size_t)&__heap_base;
   cima = (cima + 15) & ~(size_t)15;
   const size_t r = cima, hay = __builtin_wasm_memory_size(0) << 16;
@@ -80,6 +80,8 @@ API(vacia) void vacia() { m->vaciaCola(); }
 API(ocupado) int ocupado() { return m->ocupado(); }
 API(toque) void toque(int x, int y, int p) { m->toque(x, y, p != 0); }
 API(inclina) void inclina(float gx, float gy) { m->inclina(gx, gy); }
+API(piensa) void piensa(int si) { m->piensa(si != 0); }
+API(redonda) void redonda(int si) { m->redonda = si != 0; }
 // Un vistazo del instinto (una vez por segundo). Devuelve 1 si toca pasar a otro universo.
 API(improvisa) int improvisa(float paciencia) {
   instinto->paciencia = paciencia;

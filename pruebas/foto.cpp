@@ -19,9 +19,11 @@ int main(int c, char** v) {
   fclose(f);
   txt += "\n";
   const int w = atoi(v[3]), h = atoi(v[4]);
-  if (!m.iniciar(w, h, 500, malloc)) return 1;
+  if (!m.iniciar(w, h, 500, [](size_t n, bool) { return malloc(n); })) return 1;
   m.semilla(getenv("SEMILLA") ? atoi(getenv("SEMILLA")) : 1234);
   m.ponHora(21, 47, 0);
+  m.redonda = getenv("REDONDA") != nullptr;  // textos lejos de las esquinas
+  m.piensa(getenv("PIENSA") != nullptr);     // la chispa del borde
   size_t pos = 0;
   std::vector<u16> px(w * h);
   double fin = atof(v[c - 1]);

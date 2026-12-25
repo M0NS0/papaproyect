@@ -65,6 +65,7 @@ void Motor::pintar(int y0, int filas, u16* d, bool inv) {
     pintaFranja(y0, filas, d, inv, false);
   }
   pintaTextos(y0, filas, d, inv);
+  if (chispa > 0.02f) pintaChispa(y0, filas, d, inv);
 }
 
 void Motor::pintaFranja(int y0, int filas, u16* d, bool inv, bool vuelta) {
@@ -363,7 +364,7 @@ void Motor::pintaCriaturas(int y0, int filas, u16* d, bool inv, bool vuelta) {
   };
   const int amb = luzAmbiente();
   for (int i = 0; i < nPart; i++) {
-    const Part& p = part[i];
+    const Part p = part[i];  // copia: el otro núcleo puede estar moviéndola
     if (p.esp == BALA) {
       if (p.y < ya - 5 || p.y > yb + 5) continue;
       const u32 L = lut[p.cel];
@@ -530,9 +531,56 @@ int Motor::renglones(const char* s, int n, int ancho, int esc, i16 (*r)[2], int 
   return i < n ? maxR + 1 : k;  // no cabe
 }
 
+// El botón q va de x[q] a x[q+1]. Todos iguales si caben; si no, cada uno según su texto.
+int Motor::botonera(int& ya, int& yb, int (&x)[4]) const {
+  const int n = menor(nOpcion, 3);  // una copia: la persona puede contestar mientras se pinta
+  yb = redonda ? h * 5 / 6 : h - 6;
+  ya = yb - mayor(22, h / 8);
+  x[0] = redonda ? w / 7 : 0;  // lo que deja libre el círculo a esa altura
+  const int total = w - 2 * x[0];
+  for (int esc = entre(menor(w, h) / 110, 1, 4); n > 0; esc--) {
+    int quiere[3], suma = 0, ancho = 0;
+    for (int q = 0; q < n; q++) {
+      quiere[q] = anchoTexto(opcion[q], largo(opcion[q]), esc) + 20;
+      suma += quiere[q];
+      ancho = mayor(ancho, quiere[q]);
+    }
+    if (ancho * n > total && suma > total && esc > 1) continue;
+    for (int q = 0; q < n; q++) x[q + 1] = x[q] + (ancho * n <= total ? total / n : quiere[q] * total / suma);
+    break;
+  }
+  return n;
+}
+
+// Un cometa que da vueltas por el borde: hay alguien pensando al otro lado.
+void Motor::pintaChispa(int y0, int filas, u16* d, bool inv) {
+  constexpr int COLA = 44;
+  const int lado = 2 * (w + h) - 4;
+  const float vuelta = chispaS - suelo(chispaS), ro = menor(w, h) * 0.5f - 1.5f;
+  auto punto = [&](int x, int y, int a) {
+    if ((unsigned)x < (unsigned)w && y >= y0 && y < y0 + filas) mezcla(d[(y - y0) * w + x], inv, 255, 236, 190, a);
+  };
+  for (int k = 0; k < COLA; k++) {
+    const int q = COLA - k, a = (int)(chispa * (q * q * 256 / (COLA * COLA)));
+    if (redonda) {
+      const float g_ = vuelta - k * (1.3f / lado);
+      const int x = (int)(w * 0.5f + ro * senoVueltas(g_ + 0.25f)), y = (int)(h * 0.5f + ro * senoVueltas(g_));
+      punto(x, y, a), punto(x + 1, y, a), punto(x, y + 1, a);
+      continue;
+    }
+    int s = (int)(vuelta * lado) - k, x, y, dx = 0, dy = 0;
+    if (s < 0) s += lado;
+    if (s < w - 1) x = s, y = 0, dy = 1;
+    else if ((s -= w - 1) < h - 1) x = w - 1, y = s, dx = -1;
+    else if ((s -= h - 1) < w - 1) x = w - 1 - s, y = h - 1, dy = -1;
+    else x = 0, y = h - 1 - (s - (w - 1)), dx = 1;
+    punto(x, y, a), punto(x + dx, y + dy, a >> 1);
+  }
+}
+
 void Motor::pintaTextos(int y0, int filas, u16* d, bool inv) {
   const int BLANCO[3] = {255, 255, 255}, SUAVE[3] = {205, 214, 235};
-  const int escMax = entre(menor(w, h) / 110, 1, 4), margen = mayor(4, w / 40);
+  const int escMax = entre(menor(w, h) / 110, 1, 4), margen = redonda ? w / 9 : mayor(4, w / 40);
   i16 r[5][2];
   auto velo = [&](int ya, int yb, int fuerza) {  // oscurece el fondo poco a poco hacia abajo
     const int sube = mayor((yb - ya) * 2 / 3, 1);
@@ -557,8 +605,9 @@ void Motor::pintaTextos(int y0, int filas, u16* d, bool inv) {
     }
   }
 
-  if (nOpcion > 0 && pregunta[0]) {
-    const int alto_ = mayor(22, h / 8), y1 = h - 6, ya = y1 - alto_;  // igual que en toque()
+  int ya, y1, corte[4];
+  if (const int nBoton = pregunta[0] ? botonera(ya, y1, corte) : 0) {
+    const int alto_ = y1 - ya;
     const int n = largo(pregunta);
     int esc = escMax, k = 9;
     while (esc > 1 && (k = renglones(pregunta, n, w - 2 * margen, esc, r, 2)) > 2) esc--;
@@ -570,8 +619,11 @@ void Motor::pintaTextos(int y0, int filas, u16* d, bool inv) {
       const int m = r[q][1] - r[q][0];
       letras(y0, filas, d, inv, (w - anchoTexto(s, m, esc)) / 2, y, s, m, esc, BLANCO, 256);
     }
-    for (int q = 0; q < nOpcion; q++) {
-      const int xa = q * w / nOpcion + 4, xb = (q + 1) * w / nOpcion - 4;
+    int e2 = escMax;  // la misma letra en todos
+    for (int q = 0; q < nBoton; q++)
+      while (e2 > 1 && anchoTexto(opcion[q], largo(opcion[q]), e2) > corte[q + 1] - corte[q] - 14) e2--;
+    for (int q = 0; q < nBoton; q++) {
+      const int xa = corte[q] + 4, xb = corte[q + 1] - 4;
       for (int j = mayor(ya, y0); j < menor(y1, y0 + filas); j++) {
         u16* f = d + (j - y0) * w;
         const int dv = menor(j - ya, y1 - 1 - j), rec = dv == 0 ? 3 : dv == 1 ? 1 : dv == 2 ? 1 : 0;
@@ -583,9 +635,17 @@ void Motor::pintaTextos(int y0, int filas, u16* d, bool inv) {
       }
       const char* s = opcion[q];
       const int m = largo(s);
-      int e2 = escMax;
-      while (e2 > 1 && anchoTexto(s, m, e2) > xb - xa - 8) e2--;
-      letras(y0, filas, d, inv, (xa + xb - anchoTexto(s, m, e2)) / 2, ya + (alto_ - 7 * e2) / 2, s, m, e2, BLANCO, 256);
+      int kb = 1;
+      r[0][0] = 0, r[0][1] = (i16)m;
+      if (e2 == 1) {  // en varios renglones si hace falta
+        const int tope = entre((alto_ - 2) / 9, 1, 3);
+        kb = entre(renglones(s, m, xb - xa - 6, 1, r, tope), 1, tope);
+      }
+      for (int z = 0; z < kb; z++) {
+        const char* const t_ = s + r[z][0];
+        const int mm = r[z][1] - r[z][0];
+        letras(y0, filas, d, inv, (xa + xb - anchoTexto(t_, mm, e2)) / 2, ya + (alto_ - (kb * 9 - 2) * e2) / 2 + z * 9, t_, mm, e2, BLANCO, 256);
+      }
     }
     return;
   }
@@ -595,7 +655,7 @@ void Motor::pintaTextos(int y0, int filas, u16* d, bool inv) {
     int esc = escMax, k = 9;
     while (esc > 1 && (k = renglones(narra, n, w - 2 * margen, esc, r, 3)) > 3) esc--;
     if (k > 3 || esc == 1) k = menor(renglones(narra, n, w - 2 * margen, 1, r, 5), 5);
-    int y = h - 5 - k * 10 * esc;
+    int y = h - (redonda ? h / 7 : 5) - k * 10 * esc;
     velo(y - 10 * esc, h, 185 * a >> 8);
     int quedan = narraN;  // máquina de escribir
     for (int q = 0; q < k; q++, y += 10 * esc) {

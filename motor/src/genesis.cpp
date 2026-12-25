@@ -1387,7 +1387,8 @@ struct Interprete {
       case 0: case 1: case 2: case 3: case 4: regla(c, s, n); break;
       case 5: {
         char b[40];
-        if (!texto(b, sizeof b)) copiaTexto(b, "sin nombre", sizeof b);
+        // Con comillas vacías el universo empieza sin título ni aviso: es una entradilla.
+        if (!texto(b, sizeof b) && !(nt > 1 && t[1].texto)) copiaTexto(b, "sin nombre", sizeof b);
         copiaTexto(m.pendiente, b, sizeof b);
         if (m.tejiendo && m.vivoUniverso) m.disolucion = 28;
         else m.nuevoUniverso();
@@ -1818,7 +1819,7 @@ void Motor::nuevoUniverso() {
   copiaTexto(titulo, universo, sizeof titulo);
   tituloE = 0;
   tituloT = 3.2f;
-  emite(E_UNIVERSO, universo);
+  if (universo[0]) emite(E_UNIVERSO, universo);
 }
 
 void Motor::ponClima(float grados) {
@@ -1829,8 +1830,8 @@ void Motor::ponClima(float grados) {
 
 void Motor::quitaFuerza() {
   hayFuerza = false;
-  pon(fx, 0, nf * 4);
-  pon(fy, 0, nf * 4);
+  ceros(fx, nf);
+  ceros(fy, nf);
 }
 
 // ---------------------------------------------------------------- fórmulas
@@ -1847,6 +1848,7 @@ Entorno Motor::entorno() const {
   e.v[V_VIVOS] = (float)sig.vivos;
   e.v[V_CALOR] = sig.calor;
   e.v[V_I] = vueltaRep;
+  e.v[V_SALA] = sala;
   e.poblacion = sig.pct;
   e.azar = const_cast<Azar*>(&azar);
   return e;
@@ -1973,7 +1975,7 @@ CALIENTE int Motor::tejeFila(Obra& o, int y) {
     f[x] = nace(que);
     puestos++;
     if (e.conTemp) {
-      float& q = T[bloque(x, y)];
+      Flot& q = T[bloque(x, y)];
       q += (e.temp - q) * 0.07f;
     }
   };

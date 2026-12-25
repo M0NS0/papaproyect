@@ -22,7 +22,7 @@ struct Mundo {
   std::vector<std::string> errores, eventos;
   std::vector<void*> memoria;
   static std::vector<void*>* reserva_;
-  static void* pide(size_t n) {
+  static void* pide(size_t n, bool) {
     void* p = malloc(n);
     reserva_->push_back(p);
     return p;
@@ -514,6 +514,46 @@ static std::vector<Caso> GENESIS = {
        VER(w.hay("2C"));
        w.di("PREGUNTA \"¿sin opciones?\"");
        VER(!w.errores.empty());
+     }},
+    {"PREGUNTA: los botones se reparten según el texto, también en redondas", [] {
+       for (int caso = 0; caso < 3; caso++) {
+         Mundo w(caso == 1 ? 240 : 320, 240);
+         w.m->redonda = caso == 1;
+         w.di("UNIVERSO \"a\"\nPREGUNTA \"¿Qué hago ahora con todo este mar?\" \"Sí\" \"No\" \"Sorpréndeme tú mismo\"").pasa(0.5f).pinta(4);
+         // Barriendo de izquierda a derecha salen las tres, en orden y sin huecos muertos.
+         std::string orden;
+         for (int x = 0; x < w.m->ancho(); x += 4) {
+           w.eventos.clear();
+           w.m->toque(x, w.m->redonda ? 190 : 222, true), w.pasa(0.1f), w.m->toque(x, 222, false), w.pasa(0.1f);
+           VER(w.eventos.size() == 1 && w.eventos[0][0] == '2', N((int)w.eventos.size()));
+           const char c = w.hay("2Sí|") ? 'S' : w.hay("2No|") ? 'N' : w.hay("2Sorpréndeme") ? 'M' : '?';
+           if (orden.empty() || orden.back() != c) orden += c;
+           w.di("PREGUNTA \"¿Qué hago ahora con todo este mar?\" \"Sí\" \"No\" \"Sorpréndeme tú mismo\"");
+         }
+         comprueba(orden == "SNM", "orden de los botones", orden);
+         sinErrores(w);
+       }
+     }},
+    {"la entradilla no se anuncia, la chispa se pinta y la sala se apaga", [] {
+       Mundo w(320, 240);
+       w.di("UNIVERSO \"\"\nGRAVEDAD no\nPINTA oro texto \"HOLA\" 50 40 17").pasa(1);
+       VER(w.eventos.empty() && !*w.m->nombreUniverso(), w.m->nombreUniverso());
+       VER(w.cuenta("oro") > 300, N(w.cuenta("oro")));
+       w.di("UNIVERSO");
+       VER(!strcmp(w.m->nombreUniverso(), "sin nombre"), w.m->nombreUniverso());
+       for (int r = 0; r < 2; r++) {
+         w.m->redonda = r;
+         w.m->piensa(true);
+         w.pasa(2).pinta(4);
+         w.m->piensa(false);
+         w.pasa(2).pinta(4);
+       }
+       w.di("CUANDO sala<12 HAZ PINTA nieve disco 50 50 10").pasa(1);
+       VER(w.cuenta("nieve") == 0);
+       w.m->sala = 5;
+       w.pasa(1);
+       VER(w.cuenta("nieve") > 100, N(w.cuenta("nieve")));
+       sinErrores(w);
      }},
     {"reflejos: CADA, TRAS, CUANDO, toque, SI, REPITE", [] {
        Mundo w;

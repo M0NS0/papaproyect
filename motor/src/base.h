@@ -149,6 +149,54 @@ inline bool igual(const char* a, const char* b) {
   while (*a && *a == *b) a++, b++;
   return *a == *b;
 }
+// Al ESP32 clásico le sobran unos 30 KB de RAM de instrucciones, que solo se puede leer y
+// escribir de 32 en 32 bits y con registros enteros. Flot es un float y Octeto un cuarto de
+// palabra que cumplen esa norma: así la temperatura, el aire y las criaturas viven ahí y
+// dejan sitio a la WiFi. En un PC son un float y un octeto normales.
+#if defined(__XTENSA__)
+struct Flot {
+  u32 b;
+  inline __attribute__((always_inline)) operator float() const {
+    float f;
+    __asm__("wfr %0, %1" : "=f"(f) : "r"(b));
+    return f;
+  }
+  inline __attribute__((always_inline)) Flot& operator=(float f) {
+    u32 v;
+    __asm__("rfr %0, %1" : "=r"(v) : "f"(f));
+    b = v;
+    return *this;
+  }
+  inline Flot& operator+=(float f) { return *this = (float)*this + f; }
+  inline Flot& operator-=(float f) { return *this = (float)*this - f; }
+  inline Flot& operator*=(float f) { return *this = (float)*this * f; }
+};
+template <int CUAL>
+struct Octeto {
+  u32 b;
+  inline __attribute__((always_inline)) u32 entera() const {
+    u32 v = b;
+    __asm__("" : "+r"(v));  // que nadie lea solo el trozo que le interesa
+    return v;
+  }
+  inline __attribute__((always_inline)) operator u8() const { return (u8)(entera() >> (CUAL * 8)); }
+  inline __attribute__((always_inline)) Octeto& operator=(u8 o) {
+    u32 v = (entera() & ~(255u << (CUAL * 8))) | (u32)o << (CUAL * 8);
+    __asm__("" : "+r"(v));
+    b = v;
+    return *this;
+  }
+  inline Octeto& operator+=(int n) { return *this = (u8)((u8)*this + n); }
+  inline Octeto& operator++() { return *this += 1; }
+  inline void operator++(int) { *this += 1; }
+};
+#else
+typedef float Flot;
+#endif
+inline void ceros(Flot* p, int n) {
+  for (int k = 0; k < n; k++) p[k] = 0.0f;
+}
+
 inline void copiaTexto(char* d, const char* o, int tam) {
   int i = 0;
   for (; i < tam - 1 && o[i]; i++) d[i] = o[i];

@@ -498,8 +498,8 @@ void Motor::anda(Part& p, Especie& e, float ax, float ay) {
       else p.vx = -p.vx;
     }
   }
-  p.x = entre(p.x, 1.0f, w - 1.01f);
-  p.y = entre(p.y, 1.0f, h - 1.01f);
+  p.x = entre((float)p.x, 1.0f, w - 1.01f);
+  p.y = entre((float)p.y, 1.0f, h - 1.01f);
   if (e.deja != NADIE && e.deja && (azar.sig() & 3) == 0 && g[idx(cx, cy)] == 0) g[idx(cx, cy)] = nace(e.deja);
   if (e.cria && p.ener >= e.cria) {
     p.ener = 0;

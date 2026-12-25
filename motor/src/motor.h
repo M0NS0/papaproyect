@@ -115,12 +115,21 @@ struct Especie {
 // Criatura o átomo en vuelo (esp == BALA lleva un átomo que se posará al chocar).
 constexpr u8 BALA = 0xFE;
 struct Part {
-  float x, y, vx, vy;
-  u8 esp;
-  u8 cel;   // bala: el átomo que lleva. Criatura: cuartos de segundo sin comer
-  u8 ener;  // comidas acumuladas
-  u8 fase;  // para mover colas y alas
+  Flot x, y, vx, vy;
+  // cel: el átomo que lleva una bala, o los cuartos de segundo que una criatura lleva sin
+  // comer. ener: comidas acumuladas. fase: para mover colas y alas.
+#if defined(__XTENSA__)
+  union {
+    Octeto<0> esp;
+    Octeto<1> cel;
+    Octeto<2> ener;
+    Octeto<3> fase;
+  };
+#else
+  u8 esp, cel, ener, fase;
+#endif
 };
+static_assert(sizeof(Part) == 20, "Part debe medir 20 bytes");
 
 struct Emisor {
   bool vivo, criatura;
@@ -170,7 +179,9 @@ struct Obra {
   char txt[MAX_LINEA];  // columnas del texto o casillas del dibujo
 };
 
-typedef void* (*Reserva)(size_t bytes);
+// Quien usa el motor le da la memoria. `enteros` avisa de que ese bloque solo se leerá y
+// escribirá de 32 en 32 bits, por si hay una RAM especial donde ponerlo.
+typedef void* (*Reserva)(size_t bytes, bool enteros);
 
 class Motor {
  public:
@@ -190,8 +201,13 @@ class Motor {
   void toque(int x, int y, bool pulsado);
   void ponHora(int h, int m, int s);
   void inclina(float gx, float gy);    // acelerómetro: hacia dónde cae de verdad (0,1 = placa de pie)
+  void piensa(bool si) { pensando = si; }  // mientras la IA piensa, una chispa recorre el borde
+  bool redonda = false;                // pantalla circular: aparta los textos de las esquinas
+  float sala = 100;                    // luz de la habitación, 0..100, si la placa tiene sensor
 
-  // --- pantalla: rellena `filas` filas desde y0 en RGB565 (invertir = bytes cambiados, para SPI)
+  // --- pantalla: rellena `filas` filas desde y0 en RGB565 (invertir = bytes cambiados, para SPI).
+  // Puede llamarse desde otro núcleo mientras tick() trabaja: el pintor solo lee, y lo que
+  // podría cambiar a medias (criaturas, botones) lo copia antes de usarlo.
   void pintar(int y0, int filas, u16* destino, bool invertir);
 
   // --- telemetría
@@ -236,7 +252,7 @@ class Motor {
   u8* g = nullptr;                          // los átomos
   u32* mov = nullptr;                       // ya se movió en este paso (anillo de unas 25 filas)
   int mascMov = 0;
-  float* T = nullptr;                       // temperatura
+  Flot* T = nullptr;                        // temperatura
   u16* ac = nullptr;                        // luz emitida en este paso (rgb)
   u8* luz = nullptr;                        // luz difundida (rgb, 128 = plena)
   u8* cieloA = nullptr;                     // cuánto cielo llega a cada bloque
@@ -244,8 +260,8 @@ class Motor {
   u8* gAng = nullptr;                       // hacia dónde es "abajo" (256 = vuelta)
   u8* vAng = nullptr;                       // viento: dirección
   u8* vMag = nullptr;                       // viento: fuerza en 1/32 px por paso
-  float *ux = nullptr, *uy = nullptr, *pres = nullptr, *aux = nullptr, *auy = nullptr;
-  float *fx = nullptr, *fy = nullptr;       // campo de fuerza escrito por la IA
+  Flot *ux = nullptr, *uy = nullptr, *pres = nullptr, *aux = nullptr, *auy = nullptr;
+  Flot *fx = nullptr, *fy = nullptr;        // campo de fuerza escrito por la IA
   Part* part = nullptr;
   u16* sigue = nullptr;
   u16* cabeza = nullptr;
@@ -333,6 +349,8 @@ class Motor {
   char opcion[3][24];
   int nOpcion = 0;
   float preguntaT = 0;
+  bool pensando = false;
+  float chispa = 0, chispaS = 0;            // la chispa del borde: brillo y vueltas que lleva
   u16 metas[MAX_META][2];
   int nMetas = 0;
 
@@ -419,6 +437,8 @@ class Motor {
   void pintaFila(int y, u16* d, bool inv);
   void pintaCriaturas(int y0, int filas, u16* d, bool inv, bool vuelta);
   void pintaTextos(int y0, int filas, u16* d, bool inv);
+  void pintaChispa(int y0, int filas, u16* d, bool inv);
+  int botonera(int& ya, int& yb, int (&x)[4]) const;  // los botones de una pregunta: cuántos y dónde
   void letras(int y0, int filas, u16* d, bool inv, int x, int y, const char* s, int n, int esc, const int* color, int alfa);
   static void mezcla(u16& d, bool inv, int r, int gg, int b, int a);
   int anchoTexto(const char* s, int n, int esc) const;
