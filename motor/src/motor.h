@@ -1,0 +1,428 @@
+// Demiurgo · motor.h
+//
+// Un universo donde CADA PÍXEL ES UN ÁTOMO.
+//
+// Un átomo ocupa un solo byte: 4 bits dicen qué elemento es y 4 bits su energía
+// (vida que le queda, excitación o textura). Ese mismo byte es el índice de la
+// paleta, así que pintar un átomo cuesta una lectura de tabla. Una pantalla de
+// 320x240 son 76.800 átomos en 77 KB: caben en la RAM interna de un ESP32.
+//
+// Encima de la materia hay campos de baja resolución (temperatura, aire, luz,
+// gravedad) y criaturas con posición continua. Todo se influye entre sí: la lava
+// calienta el aire, el aire caliente sube y arrastra el humo, el hielo cercano se
+// funde, y la luz de la lava ilumina la cueva.
+//
+// Las leyes de cada universo no están programadas aquí: llegan como texto en el
+// lenguaje Génesis (genesis.cpp), que es lo que escribe la IA.
+#pragma once
+#include "base.h"
+#include "expresion.h"
+
+// Los bucles más calientes van a la RAM rápida del ESP32; en otros sitios, nada.
+#ifndef CALIENTE
+#define CALIENTE
+#endif
+
+namespace demiurgo {
+
+constexpr int MAX_ELEM = 16;    // el vacío + 15 materias
+constexpr int MAX_ESP = 8;      // especies de criaturas
+constexpr int MAX_REGLA = 20;   // reflejos CADA / TRAS / CUANDO
+constexpr int MAX_EMISOR = 12;
+constexpr int MAX_LINEA = 256;  // bytes por línea de Génesis
+constexpr int MAX_PUNTOS = 26;  // píxeles del cuerpo de una criatura
+constexpr int MAX_META = 360;   // píxeles de un texto formado por criaturas
+constexpr int MAX_ESTRELLAS = 120;
+constexpr int LADO = 8;         // bloque de luz, temperatura y gravedad
+constexpr int LADO_F = 16;      // bloque del aire
+constexpr int LADO_C = 32;      // casilla para buscar vecinos entre criaturas
+constexpr int TPS = 32;         // pasos por segundo de universo
+constexpr u8 BORDE = 0x0F;      // átomo imposible que rodea la pantalla
+constexpr u8 NADIE = 0xFF;
+constexpr float AIRE_DENS = 10;
+
+enum Tipo : u8 { SOLIDO, POLVO, LIQUIDO, GAS };
+enum ModoBorde : u8 { CERRADO, ABIERTO, ENVUELVE };
+enum ModoGravedad : u8 { G_UNIFORME, G_CENTRO, G_FUERA, G_CERO };
+enum ModoCriatura : u8 { LIBRE, VUELA, NADA, ANDA };
+enum Olfato : u8 { H_NADA = 0xFF, H_LUZ = 0xF0, H_CALOR = 0xF1 };  // o el id de un elemento
+enum ModoDedo : u8 { D_MUEVE, D_VIERTE, D_EMPUJA, D_ATRAE, D_BORRA, D_EXPLOTA, D_NACE, D_NADA };
+
+struct Elem {
+  char nombre[14];
+  bool usado, activo, conTemp;
+  bool provisional;    // nombrado pero todavía sin definir
+  Tipo tipo;
+  u8 dens;             // el aire vale 10: por debajo flota, por encima se hunde
+  u8 cae;              // átomos que baja por paso
+  u8 fluye;            // alcance lateral de un líquido
+  u8 espesa;           // 0..255, probabilidad de quedarse quieto
+  u8 resbala;          // 0..255, facilidad para deshacer montones
+  u8 vidaN;            // energía que pierde cada vez
+  u16 vidaP;           // con qué probabilidad (sobre 65536); 0 = eterno
+  u8 muere;            // en qué se convierte al agotarse
+  u8 luz, brilla, pulso;
+  i16 temp;            // temperatura propia, si conTemp
+  i16 calorA, frioA;   // umbrales de cambio de estado
+  u8 calorEn, frioEn;  // en qué se convierte; NADIE = no cambia
+  u8 nCol, col[4][3];
+  u8 lr, lg, lb;       // color de su luz
+};
+
+struct Reac {
+  u16 prob;  // sobre 65535 en cada contacto
+  u8 a, b;   // en qué se convierten
+  u8 max;    // solo si el segundo toca a lo sumo `max` del primero (0 = da igual)
+  u8 dir;    // máscara de direcciones relativas a "abajo" (0 = todas)
+};
+
+// Reacción con todo un tipo de materia: "acido+solido=vacio+vacio".
+struct Comodin {
+  u8 a, tipo, c, d, max, dir;
+  u16 prob;
+};
+constexpr int MAX_COMODIN = 6;
+
+struct Especie {
+  char nombre[14];
+  bool usada, social;
+  ModoCriatura modo;
+  u8 col[2][3];
+  float vel, frena, caos, ve, junta, gira, peso;
+  float vidaP;                 // probabilidad de morir por paso
+  u16 en;                      // máscara de elementos por los que se mueve
+  u8 come, deja, muere, busca, evita, caza;
+  u8 cria, hambre;             // comidas para reproducirse; cuartos de segundo sin comer hasta morir
+  u8 luz;
+  float tam, escala, radio;    // tamaño pedido, píxeles por casilla del cuerpo y radio final
+  u8 nPts, medio;              // medio: mitad del cuerpo, en medias casillas
+  i8 base;                     // fila de los pies
+  i8 pts[MAX_PUNTOS][3];       // cuerpo en medias casillas: adelante, vientre, tono
+  i8 atrae[MAX_ESP];
+  u8 figura;                   // 0 nada, 1 fórmula, 2 texto
+  Expresion f;
+};
+
+// Criatura o átomo en vuelo (esp == BALA lleva un átomo que se posará al chocar).
+constexpr u8 BALA = 0xFE;
+struct Part {
+  float x, y, vx, vy;
+  u8 esp;
+  u8 cel;   // bala: el átomo que lleva. Criatura: cuartos de segundo sin comer
+  u8 ener;  // comidas acumuladas
+  u8 fase;  // para mover colas y alas
+};
+
+struct Emisor {
+  bool vivo, criatura;
+  u8 que;
+  Expresion x, y;
+  float ritmo, acum, vx, vy, abre, ancho, resta;
+};
+
+enum TipoRegla : u8 { R_LIBRE, R_CADA, R_TRAS, R_CUANDO, R_TOQUE };
+struct Regla {
+  TipoRegla tipo;
+  bool antes;
+  float cuando;
+  Expresion cond;
+  u16 ini, largo;  // cuerpo dentro de textoReglas
+};
+
+enum TipoEvento : u8 { E_NADA, E_ERROR, E_RESPUESTA, E_TOQUE, E_UNIVERSO, E_NARRA };
+struct Evento {
+  TipoEvento tipo;
+  char texto[96];
+};
+
+struct Signos {        // constantes vitales: lo que "siente" la IA
+  float pct[MAX_ELEM + MAX_ESP];  // % de cada elemento, nº de cada criatura
+  float cambio;        // 0..100, qué parte de la materia se está moviendo
+  float variedad;      // 0..100, entropía de la mezcla
+  float calor;         // temperatura media
+  int vivos;
+  float quieto;        // segundos seguidos sin que pase casi nada
+};
+
+// Una orden PINTA en curso. Se teje fila a fila para que se vea nacer.
+enum Forma : u8 {
+  F_RECT, F_ELIPSE, F_ANILLO, F_LINEA, F_POLIGONO, F_TERRENO, F_TECHO,
+  F_MANCHAS, F_PUNTOS, F_TEXTO, F_FORMULA, F_DIBUJO, F_BROTES, F_ARBOL
+};
+struct Obra {
+  Forma forma;
+  u8 que, densidad;
+  i8 sobre;       // -1 tapa todo, -2 no tapa sólidos ni polvo; si no, solo reemplaza ese elemento
+  u8 n;
+  i16 y, y0, y1, x0, x1;
+  float p[32];
+  int cols, filas;
+  Expresion f;
+  char txt[MAX_LINEA];  // columnas del texto o casillas del dibujo
+};
+
+typedef void* (*Reserva)(size_t bytes);
+
+class Motor {
+ public:
+  // --- vida
+  bool iniciar(int ancho, int alto, int maxParticulas, Reserva reserva);
+  void semilla(u32 s) { azar.semilla(s); }
+  void tick();  // avanza 1/TPS segundos
+
+  // --- lenguaje Génesis
+  void linea(const char* s);           // ejecuta una línea ya mismo
+  int encolar(const char* s, int n);   // añade texto en streaming; devuelve cuántos bytes cupieron
+  int huecoCola() const { return TAM_COLA - 1 - usadoCola(); }
+  void vaciaCola();                    // olvida lo que falte por ejecutar
+  bool ocupado() const { return usadoCola() > 0 || obraViva || disolucion > 0 || pausa > 0; }
+
+  // --- persona
+  void toque(int x, int y, bool pulsado);
+  void ponHora(int h, int m, int s);
+
+  // --- pantalla: rellena `filas` filas desde y0 en RGB565 (invertir = bytes cambiados, para SPI)
+  void pintar(int y0, int filas, u16* destino, bool invertir);
+
+  // --- telemetría
+  const Signos& signos() const { return sig; }
+  bool siguienteEvento(Evento& e);
+  const char* nombreUniverso() const { return universo; }
+  const char* nombreElem(int i) const { return elem[i].usado ? elem[i].nombre : nullptr; }
+  const char* nombreEsp(int i) const { return esp[i].usada ? esp[i].nombre : nullptr; }
+  void colorElem(int i, u8* rgb) const;
+  int ancho() const { return w; }
+  int alto() const { return h; }
+  float tiempo() const { return t; }
+  int nParticulas() const { return nPart; }
+  const u8* atomos() const { return g; }
+  int zancada() const { return S; }
+  int memoria() const { return bytesUsados; }
+
+  // --- acceso para pruebas y herramientas
+  u8 atomo(int x, int y) const { return g[idx(x, y)]; }
+  void ponAtomo(int x, int y, u8 id) { g[idx(x, y)] = nace(id); }
+  int buscaElem(const char* nombre, int n) const;
+  int buscaEsp(const char* nombre, int n) const;
+  float temperaturaEn(int x, int y) const { return T[bloque(x, y)]; }
+
+ private:
+  // ---- geometría
+  int w = 0, h = 0, S = 0;                  // pantalla y zancada de la rejilla
+  int nbx = 0, nby = 0, nb = 0;             // bloques de 8
+  int nfx = 0, nfy = 0, nf = 0;             // bloques de aire
+  int ncx = 0, ncy = 0;                     // casillas de criaturas
+  int desp[8];                              // desplazamiento a cada vecino
+  inline int idx(int x, int y) const { return (y + 1) * S + x + 4; }
+  inline int bloque(int x, int y) const { return (y >> 3) * nbx + (x >> 3); }
+  inline bool dentro(int x, int y) const { return (unsigned)x < (unsigned)w && (unsigned)y < (unsigned)h; }
+
+  // ---- memoria grande
+  u8* g = nullptr;                          // los átomos
+  u32* mov = nullptr;                       // ya se movió en este paso
+  int palabrasMov = 0;
+  float* T = nullptr;                       // temperatura
+  float* tAc = nullptr;                     // calor aportado en este paso
+  u16* ac = nullptr;                        // luz emitida en este paso (rgb)
+  u16* luz = nullptr;                       // luz difundida (rgb, 256 = plena)
+  u8* cieloA = nullptr;                     // cuánto cielo llega a cada bloque
+  u8* opaco = nullptr;
+  u8* gAng = nullptr;                       // hacia dónde es "abajo" (256 = vuelta)
+  u8* vAng = nullptr;                       // viento: dirección
+  u8* vMag = nullptr;                       // viento: fuerza en 1/32 px por paso
+  float *ux = nullptr, *uy = nullptr, *pres = nullptr, *aux = nullptr, *auy = nullptr;
+  float *fx = nullptr, *fy = nullptr;       // campo de fuerza escrito por la IA
+  Part* part = nullptr;
+  u16* sigue = nullptr;
+  u16* cabeza = nullptr;
+  i16* alturas = nullptr;                   // relieve de la obra en curso
+  int* filaL = nullptr;                     // luz interpolada de la fila que se pinta
+  int maxPart = 0, nPart = 0;
+  int bytesUsados = 0;
+
+  // ---- leyes
+  Elem elem[MAX_ELEM];
+  Reac reac[MAX_ELEM][MAX_ELEM];
+  Comodin comodin[MAX_COMODIN];
+  int nComodin = 0;
+  Especie esp[MAX_ESP];
+  Emisor emisor[MAX_EMISOR];
+  Regla regla[MAX_REGLA];
+  static constexpr int TAM_REGLAS = 3072;
+  char textoReglas[TAM_REGLAS];
+  int usadoReglas = 0;
+  char universo[40];
+  bool vivoUniverso = false;
+
+  // ---- ambiente
+  ModoGravedad modoG = G_UNIFORME;
+  float gAngulo = 64, gFuerza = 1, gcx = 0, gcy = 0;
+  u8 gLenta = 0, gExtra = 0;                // gravedad débil: a veces no cae; fuerte: cae más lejos
+  ModoBorde borde = CERRADO;
+  float ambiente = 1, ambienteMeta = 1;
+  float tAmb = 20;
+  float cielo[3][3], cieloMeta[3][3];
+  int nEstrellas = 0;
+  u16 estrella[MAX_ESTRELLAS][2];
+  u8 espejo = 0;
+  Expresion fuerzaX, fuerzaY;
+  bool hayFuerza = false, aireVivo = false;
+  float temblor = 0, temblorFuerza = 0;
+  float destello[3];
+  int sacudeX = 0;
+
+  // ---- tiempo y azar
+  Azar azar;
+  u32 nTick = 0;
+  float t = 0;
+  int hh = 0, mm = 0, ss = 0;
+  float relojAc = 0;
+  bool conHora = false;
+
+  // ---- dedo
+  bool dedoAbajo = false;
+  int dedoX = 0, dedoY = 0, dedoPX = 0, dedoPY = 0;
+  float toqueX = 50, toqueY = 50;
+  ModoDedo dedoModo = D_MUEVE;
+  u8 dedoQue = 0;
+  float dedoR = 6;
+  u32 dedoTick = 0;
+
+  // ---- cola de texto que llega en streaming
+  static constexpr int TAM_COLA = 4096;
+  char cola[TAM_COLA];
+  int colaIni = 0, colaFin = 0;
+  int usadoCola() const { return (colaFin - colaIni + TAM_COLA) % TAM_COLA; }
+  float pausa = 0;
+  int disolucion = 0;
+  char pendiente[MAX_LINEA];  // el UNIVERSO que espera a que se disuelva el anterior
+  Obra obra;
+  Obra obraYa;                // la de un reflejo: se pinta de golpe
+  bool obraViva = false, tejiendo = false;
+  int profundidad = 0;
+  float vueltaRep = 0;        // la "i" de REPITE
+
+  // ---- textos superpuestos
+  char narra[160];
+  float narraT = 0;
+  int narraN = 0;
+  char titulo[48];
+  float tituloT = 0, tituloE = 0;           // segundos que le quedan y que lleva
+  char pregunta[96];
+  char opcion[3][24];
+  int nOpcion = 0;
+  float preguntaT = 0;
+  u16 metas[MAX_META][2];
+  int nMetas = 0;
+
+  // ---- signos vitales
+  Signos sig;
+  u32 censo[MAX_ELEM];
+  int censoFila = 0;
+  u32 cambios = 0;
+  float cambioSuave = 0;
+  Evento evento[8];
+  int evIni = 0, evFin = 0;
+
+  // ---- paleta: r | g<<8 | b<<16 | banderas<<24
+  u32 lut[256];
+  static constexpr u32 L_EMITE = 0x80000000u, L_GAS = 0x40000000u;
+  u16 mascDensos = 0, mascGases = 0, mascLiquidos = 0;
+
+  // ---- estado del bloque que se está simulando (evita releerlo por átomo)
+  int bi = 0;
+  u8 bAng = 64, bVAng = 0, bVMag = 0;
+
+  // motor.cpp — materia
+  void pasoMateria();
+  void tramo(int y, int xa, int xb);
+  inline void celda(int i, u8 c);
+  bool reacciona(int i, u8 id, int j, u8 v, int k);
+  bool alBorde(int i, int j, u8 c);
+  inline bool movido(int i) const { return mov[i >> 5] >> (i & 31) & 1; }
+  inline void marca(int i) { mov[i >> 5] |= 1u << (i & 31); }
+  inline u8 nace(int id) {
+    if (!id) return 0;
+    if (id >= MAX_ELEM && !(id = resuelve(id))) return 0;
+    const Elem& e = elem[id];
+    if (e.vidaP) return (u8)(id << 4 | (12 + (azar.sig() >> 30)));
+    if (e.pulso) return (u8)(id << 4);
+    return (u8)(id << 4 | (azar.sig() >> 28));
+  }
+  void censa();
+  void latido();
+
+  // campos.cpp — aire, calor y luz
+  void pasoAire();
+  void pasoCalor();
+  void pasoLuz();
+  void pasoCielo();
+  void calculaGravedad();
+  void vientoEn(float x, float y, float& vx, float& vy) const;
+
+  // criaturas.cpp
+  void pasoCriaturas();
+  void criatura(int i);
+  void anda(Part& p, Especie& e, float ax, float ay);
+  bool bala(int i);
+  void matar(int i);
+  int nuevaPart(float x, float y, float vx, float vy, u8 especie, u8 cel);
+  void lanza(float x, float y, float vx, float vy, u8 cel) { nuevaPart(x, y, vx, vy, BALA, cel); }
+  void pasoEmisores();
+  void pasoDedo();
+  void explota(float x, float y, float r, int que);
+  void excita(float x, float y, float r, int que);
+  inline bool pasa(const Especie& e, int x, int y) const {
+    return dentro(x, y) && ((e.en | mascGases) >> (g[idx(x, y)] >> 4) & 1);
+  }
+
+  // pintor.cpp
+  void calculaLut();
+  void pintaFranja(int y0, int filas, u16* d, bool inv, bool vuelta);
+  void pintaFila(int y, u16* d, bool inv);
+  void pintaCriaturas(int y0, int filas, u16* d, bool inv, bool vuelta);
+  void pintaTextos(int y0, int filas, u16* d, bool inv);
+  void letras(int y0, int filas, u16* d, bool inv, int x, int y, const char* s, int n, int esc, const int* color, int alfa);
+  static void mezcla(u16& d, bool inv, int r, int gg, int b, int a);
+  int anchoTexto(const char* s, int n, int esc) const;
+  int renglones(const char* s, int n, int ancho, int esc, i16 (*r)[2], int maxR) const;
+
+  // genesis.cpp
+  void borraTodo();
+  void nuevoUniverso();
+  void quitaFuerza();
+  void ejecuta(const char* s, int n);
+  void pasoCola();
+  void pasoReglas();
+  void quitaRegla(int i);
+  void emite(TipoEvento tipo, const char* texto);
+  int asegura(const char* s, int n);
+  int resuelve(int cod);
+  void completaElem(int id);
+  void aplicaComodines(int id);
+  void ponReaccion(int a, int b, int c, int d, int prob, int max, int dir);
+  void borraElem(int id);
+  void refrescaMascaras();
+  int aseguraEsp(const char* s, int n);
+  int siembra(int k, int n, float x, float y, float r);
+  Entorno entorno() const;
+  void entornoEn(Entorno& e, float px, float py) const;
+  int interpola(const char* s, int n, char* d, int tam);
+  Obra& pideObra();
+  void empiezaObra(Obra& o);
+  void avanzaObra();
+  int tejeFila(Obra& o, int y);
+  bool suelo_(int x, int y, int salvo) const {  // ¿hay tierra firme aquí?
+    if (!dentro(x, y)) return false;
+    const int id = g[idx(x, y)] >> 4;
+    return id && id != salvo && elem[id].tipo <= POLVO;
+  }
+  friend struct Interprete;
+};
+
+// Descodifica un carácter UTF-8 y avanza. Devuelve 0 al final.
+int leeUtf8(const char*& s, const char* fin);
+struct Glifo;
+const Glifo* glifo(int codigo);
+
+}  // namespace demiurgo

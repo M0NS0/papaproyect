@@ -1,0 +1,7 @@
+node_modules/
+.pio/
+.vscode/
+*.o
+*.wasm.tmp
+cerebro/.env
+cerebro/memoria/
