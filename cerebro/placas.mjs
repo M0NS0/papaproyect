@@ -12,7 +12,7 @@ const SILENCIO = 25_000;   // sin oír nada en este tiempo, se da por perdida
 const BAUDIOS = 460_800;
 
 export class Placa extends EventEmitter {
-  id = null; w = 0; h = 0; redonda = false; tactil = false;
+  id = null; w = 0; h = 0; redonda = false; tactil = false; brillo = 100;
   nombre = ''; signos = null; viva = true;
   #cola = []; #enVuelo = 0; #eco = 0; #esperando = 0;
   #resto = ''; #leyes = []; #foto = null; #oido = Date.now(); #saludo = 0; #pulsos = 0; #reloj;
@@ -90,6 +90,7 @@ export class Placa extends EventEmitter {
         this.h = +d.h;
         this.redonda = d.redonda === '1';
         this.tactil = d.tactil === '1';
+        this.brillo = +d.brillo || 100;
         // Recién reiniciada, por el cable solo cuenta lo esencial hasta que se la saluda.
         if (this.porCable && Date.now() - this.#saludo > 1500) return this.#saluda();
         this.#esperando = this.#enVuelo = 0;

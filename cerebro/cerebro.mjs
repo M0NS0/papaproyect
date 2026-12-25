@@ -66,7 +66,7 @@ function alLlegar(placa) {
     }
     if (!d) {
       if (directores.size >= 8) return placa.cierra();
-      directores.set(placa.id, d = new Director({ mente, memoria, avisa, cada: CADA }));
+      directores.set(placa.id, d = new Director({ mente, memoria, avisa, cada: CADA, miran: () => miran.size > 0 }));
     }
     placa.on('adios', () => {
       if (d.placa !== placa) return;
@@ -109,6 +109,7 @@ async function lee(q) {
   throw Object.assign(new Error('No es JSON.'), { estado: 400 });
 }
 const texto = (d, k, max) => typeof d[k] === 'string' ? d[k].slice(0, max) : '';
+const atomo = (v, max) => Math.min(Math.max(Math.round(+v) || 0, 0), max - 1);
 const mal = (estado, t) => { throw Object.assign(new Error(t), { estado }); };
 
 const PAGINA = { '/': 'index.html', '/index.html': 'index.html', '/datos.js': 'datos.js' };
@@ -150,6 +151,10 @@ const RUTAS = {
       case 'para': dir.para(); break;
       case 'responde': dir.responde(t, texto(d, 'pregunta', 200), false); break;
       case 'siguiente': dir.placa.manda('!siguiente'); break;
+      case 'dedo':  // toca en la placa donde han tocado en la página, o cambia lo que vierte el dedo
+        if (d.orden) dir.placa.manda('DEDO ' + texto(d, 'orden', 100).replace(/[\r\n]/g, ' '));
+        else dir.placa.manda(`!dedo ${atomo(d.x, dir.placa.w)} ${atomo(d.y, dir.placa.h)} ${+!!d.pulsa}`);
+        break;
       case 'brillo': dir.placa.manda(`!brillo ${Math.min(Math.max(Math.round(+d.valor) || 1, 1), 100)}`); break;
       case 'guarda': {
         const id = texto(d, 'nombre', 80).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);

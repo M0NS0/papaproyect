@@ -89,6 +89,19 @@ test('una petición recorre todo el camino, hasta el chip y de vuelta', { skip: 
   await hasta('que Claude corrija su error', () => c.claude.pedidos.length === 2, 25_000);
   assert.match(dicho(c.claude.pedidos[1]), /ERRORES\n.*vuela/);
 
+  // El dedo de quien toca en la página: uno breve se nota, y uno del que no se sabe más se levanta solo.
+  const dedo = d => c.pon('/api/placa', { id, haz: 'dedo', ...d }), oro = () => cuanto(ve.findLast(m => m.que === 'signos').signos.materias, 'oro');
+  await dedo({ orden: 'oro 6' });
+  for (const pulsa of [1, 0]) await dedo({ x: 160, y: 60, pulsa });
+  await hasta('que la placa note el toque', () => ve.some(m => m.que === 'toque' && m.x === 50 && m.y === 25), 8000);
+  await dedo({ x: 80, y: 60, pulsa: 1 });
+  await signos('que vierta oro', () => oro() > 0.2, 12_000);
+  await espera(4500);
+  const vertido = oro();
+  await espera(4500);
+  assert.equal(oro(), vertido, 'el dedo sigue apretando');
+  t.diagnostic(`el dedo a distancia ha vertido un ${vertido} % de oro`);
+
   const antes = placa.oido.length;
   await c.pon('/api/placa', { id, haz: 'dicta', texto: LARGO });
   await signos('que lleguen enteras 3 KB de leyes con una pausa en medio', s => s.nombre === 'Largo' && cuanto(s.signos.seres, 'medusa') === 5, 60_000);

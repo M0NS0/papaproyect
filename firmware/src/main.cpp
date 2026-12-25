@@ -15,6 +15,8 @@ Motor universo;
 static Instinto instinto;
 static volatile bool atento = false;  // hay una mente al otro lado que se ocupa
 static uint32_t oido = 0;             // última vez que dijo algo
+static Dedo lejano = {false, 0, 0};   // el de quien toca desde la página
+static uint32_t lejanoHasta = 0;      // si la página calla de golpe, se levanta solo
 static float tps = 0;
 
 #ifndef PIN_BOTON
@@ -25,7 +27,7 @@ static bool acompanado() { return atento && escuchan() && millis() - oido < 1800
 
 // ---------------------------------------------------------------- lo que cuenta la placa
 static void saluda() {
-  dice("H id=%s w=%d h=%d v=1 redonda=%d tactil=%d", nombrePlaca, universo.ancho(), universo.alto(), universo.redonda, hayTactil);
+  dice("H id=%s w=%d h=%d v=1 redonda=%d tactil=%d brillo=%d", nombrePlaca, universo.ancho(), universo.alto(), universo.redonda, hayTactil, ajustes.brillo);
   if (universo.nombreUniverso()[0]) dice("U %s", universo.nombreUniverso());
 }
 static void cuentaSignos() {
@@ -136,13 +138,11 @@ static void ordena(const char* s, bool porSerie) {
     dice("I cerebro: %s", ajustes.cerebro[0] ? ajustes.cerebro : "el que encuentre en la red");
   } else if (es("portal")) abrePortal();
   else if (es("reinicia")) ESP.restart();
-#ifdef EMULADOR
   else if (es("dedo")) {  // !dedo x y pulsa
-    const int x = numero(0), y = numero(0);
-    universo.toque(x, y, numero(1));
-  }
-#endif
-  else
+    lejano.x = numero(0), lejano.y = numero(0);
+    if (numero(1)) lejano.pulsa = true, lejanoHasta = millis() + 1200;
+    else lejanoHasta = millis() + 70;  // un toque breve también se tiene que notar
+  } else
     for (const char* l : AYUDA) dice("I %s", l);
 }
 
@@ -195,7 +195,9 @@ static void escucha(Oido& o, bool porSerie) {
 static void siente() {
   // Dedo
   static bool antes = false;
-  const Dedo d = miraDedo();
+  Dedo d = miraDedo();
+  if ((int32_t)(lejanoHasta - millis()) <= 0) lejano.pulsa = false;
+  if (!d.pulsa && lejano.pulsa) d = lejano;
   if (d.pulsa || antes) universo.toque(d.x, d.y, d.pulsa);
   antes = d.pulsa;
 

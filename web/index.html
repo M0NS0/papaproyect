@@ -47,6 +47,8 @@ main{max-width:1240px;margin:auto;padding:0 20px 40px;display:grid;gap:22px;grid
 .redonda,.redonda #pantalla{border-radius:50%!important}
 #lectura{display:flex;justify-content:space-between;gap:4px 18px;flex-wrap:wrap;margin-top:12px;min-height:24px;font-variant-numeric:tabular-nums}
 #lectura b{font-weight:800}
+#gemela{display:flex;align-items:baseline;gap:9px;margin-top:4px;color:var(--tenue);line-height:1.35}
+#gemela::before{content:"";width:9px;height:9px;flex:none;border-radius:50%;background:#2fc14f;box-shadow:0 0 9px #2fc14f}
 #lectura span{color:var(--tenue)}
 #mandos{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;align-content:start}
 .tecla{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:0 4px 0 0;background:none;border:0;cursor:pointer;font-weight:700}
@@ -62,7 +64,8 @@ background:radial-gradient(circle at 5px 5px,#8d8b83 2px,#0000 2.5px),radial-gra
 .ajuste{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-weight:700}
 .ajuste select{height:44px;border:2px solid var(--linea);border-radius:6px;background:var(--papel);padding:0 8px;font-weight:500}
 input[type=range]{appearance:none;width:150px;height:44px;margin:0;background:none;cursor:grab}
-input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(90deg,#0000 49%,var(--placa) 49% 51%,#0000 51%),var(--linea)}
+input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:var(--linea)}
+#inclina::-webkit-slider-runnable-track{background:linear-gradient(90deg,#0000 49%,var(--placa) 49% 51%,#0000 51%),var(--linea)}
 input[type=range]::-moz-range-track{height:8px;border-radius:4px;background:var(--linea)}
 input[type=range]::-webkit-slider-thumb{appearance:none;width:24px;height:24px;margin-top:-8px;border-radius:50%;background:#f3f1e8;border:3px solid #1b170c}
 input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#f3f1e8;border:3px solid #1b170c}
@@ -83,6 +86,9 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 #parte i{width:16px;height:9px;flex:none;border-radius:2px;background:#8c6f6a;box-shadow:-4px 0 0 #d9d7cd,4px 0 0 #d9d7cd}
 #parte.vivo i{background:var(--led);animation:late 1s ease-in-out infinite alternate}
 #parte button{min-height:44px}
+#gasto{margin-left:auto;padding-left:10px;color:var(--tenue);font-size:14px;text-align:right;font-variant-numeric:tabular-nums}
+.enplaca .soloaqui,.soloplaca{display:none}
+.enplaca .soloplaca{display:inline-flex}
 @keyframes late{to{background:#ff9d8f;box-shadow:-4px 0 0 #d9d7cd,4px 0 0 #d9d7cd,0 0 14px 4px #ff4a3cb0}}
 
 /* ------- materias */
@@ -146,6 +152,7 @@ main{grid-template-columns:minmax(0,1.72fr) minmax(0,1fr);grid-template-areas:"m
       <div id="modulo"><canvas id="pantalla" width="320" height="240" role="img" aria-label="Universo en marcha. Tócalo para intervenir."></canvas></div>
     </div>
     <div id="lectura"><b id="nombre">Encendiendo</b><span id="pulso"></span></div>
+    <p id="gemela" hidden></p>
   </section>
 
   <section id="habla">
@@ -156,16 +163,17 @@ main{grid-template-columns:minmax(0,1.72fr) minmax(0,1fr);grid-template-areas:"m
       <button class="lleno" id="crear" type="submit">Crear</button>
     </form>
     <div id="ideas"></div>
-    <div id="parte" role="status"><i aria-hidden="true"></i><span id="parteTexto">La IA está en reposo.</span></div>
+    <div id="parte" role="status"><i aria-hidden="true"></i><span id="parteTexto">La IA está en reposo.</span><span id="gasto" hidden></span></div>
   </section>
 
   <section id="mandos" aria-label="Mandos">
-    <button class="tecla" id="pausa" type="button"><i><svg viewBox="0 0 24 24"><path d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg></i><span>Pausa</span></button>
+    <button class="tecla soloaqui" id="pausa" type="button"><i><svg viewBox="0 0 24 24"><path d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg></i><span>Pausa</span></button>
     <button class="tecla" id="renace" type="button"><i><svg viewBox="0 0 24 24"><path d="M12 4V0L5 6l7 6V8a5.500 5.500 0 1 1-5.500 5.500H2.500A9.500 9.500 0 1 0 12 4z"/></svg></i><span>Reiniciar</span></button>
     <button class="tecla" id="otro" type="button"><i><svg viewBox="0 0 24 24"><path d="M3 3l12 9-12 9zM16 3h5v18h-5z"/></svg></i><span>Siguiente</span></button>
-    <label class="inter" title="Cuando nadie dice nada, el universo provoca algo por su cuenta"><input type="checkbox" id="instinto" checked>Improvisa</label>
+    <label class="inter soloaqui" title="Cuando nadie dice nada, el universo provoca algo por su cuenta"><input type="checkbox" id="instinto" checked>Improvisa</label>
     <label class="inter" id="vozCaja" hidden><input type="checkbox" id="voz">Voz</label>
-    <label class="ajuste">Inclinar<input type="range" id="inclina" min="-180" max="180" value="0" aria-label="Inclinar la placa, en grados"></label>
+    <label class="ajuste soloplaca">Brillo<input type="range" id="brillo" min="5" max="100"></label>
+    <label class="ajuste soloaqui">Inclinar<input type="range" id="inclina" min="-180" max="180" value="0" aria-label="Inclinar la placa, en grados"></label>
     <label class="ajuste">Pantalla<select id="talla">
       <option value="320x240">320 × 240</option><option value="240x320">240 × 320</option><option value="240x240r">240 redonda</option>
       <option value="480x320">480 × 320</option><option value="135x240">135 × 240</option><option value="128x128">128 × 128</option></select></label>
@@ -259,17 +267,21 @@ class Mundo {
 }
 
 // ------------------------------------------------------------------ estado de la página
-let mundo, talla = '320x240', giro = 0, escala = 1, pausado = false, turno = 0;
+let mundo, talla = '320x240', giro = 0, escala = 1, pausado = false;
 let leyes = [];            // [{t: texto, piden: bool}]
 let errores = [], hechos = [], toques = [];
 let ia = null, pidiendo = null, ultimaVez = 0, nombre = '', cual = 0;
+const placas = new Map;    // las que ha encontrado el cerebro, por su nombre
+let placa = null, mente = null, aMano = false, ultimoDedo = 0;
 const mios = (() => { try { return JSON.parse(localStorage.getItem('demiurgo.mios')) || []; } catch { return []; } })();
 const lienzo = $('pantalla'), ctx = lienzo.getContext('2d'), halo = $('halo').getContext('2d');
 
 // ------------------------------------------------------------------ las leyes
+const COMIENZA = /^\s*(UNIVERSO|MUNDO|ESCENA)\b/im;
+const suma = (lista, t, piden) => [...(COMIENZA.test(t) ? lista.filter(l => l.piden).slice(-1) : lista), {t, piden: !!piden}];
 function apunta(t, piden) {
-  if (/^\s*(UNIVERSO|MUNDO|ESCENA)\b/i.test(t)) leyes = leyes.filter(l => l.piden).slice(-1);
-  leyes.push({t, piden: !!piden});
+  leyes = suma(leyes, t, piden);
+  if (!piden && COMIENZA.test(t)) eligeMateria(null);
   muestraLeyes(true);
 }
 function muestraLeyes(nueva) {
@@ -289,18 +301,21 @@ const codigo = () => leyes.map(l => l.t).join('\n');
 
 // Un universo entero, venga de la memoria, del editor o de un reinicio.
 function carga(texto, deQuien) {
-  ++turno;
-  pidiendo?.abort();
-  mundo.olvida();
-  leyes = [];
+  if (deQuien !== undefined) cual = deQuien;
+  if (!COMIENZA.test(texto)) texto = 'UNIVERSO "Sin nombre"\n' + texto;
+  if (placa) return aPlaca('dicta', {texto});  // vuelve aquí ley a ley
+  callaIA();
+  estrena(texto.split('\n').filter(l => l.trim()).map(l => ({t: l.trimEnd(), piden: /^\s*#/.test(l)})));
+}
+function estrena(lista) {
+  leyes = lista;
   errores = []; hechos = []; toques = [];
   eligeMateria(null);
-  for (const l of texto.split('\n')) if (l.trim()) leyes.push({t: l.trimEnd(), piden: /^\s*#/.test(l)});
   muestraLeyes();
   $('leyes').scrollTop = 0;
-  mundo.dicta((/^\s*(UNIVERSO|MUNDO|ESCENA)\b/im.test(texto) ? '' : 'UNIVERSO "Sin nombre"\n') + texto + '\n');
+  mundo.olvida();
+  mundo.dicta(codigo() + '\n');
   quejas();
-  if (deQuien !== undefined) cual = deQuien;
   if (pausado) alternaPausa();
 }
 
@@ -324,27 +339,28 @@ function cuadro(ahora) {
 function cadaSegundo(ahora) {
   if (ahora - minuto > 60000) minuto = ahora, mundo.ponHora();
   lectura();
-  mundo.e.piensa(pidiendo ? 1 : 0);
+  mundo.e.piensa((placa ? placa.parte.vivo : pidiendo) ? 1 : 0);
   // Si nadie habla con él, el universo improvisa. Es el mismo instinto que lleva la placa.
-  if ($('instinto').checked && !pidiendo && ahora - ultimaVez > 45000 && mundo.e.improvisa(240)) siguiente();
+  if (!placa && $('instinto').checked && !pidiendo && ahora - ultimaVez > 45000 && mundo.e.improvisa(240)) siguiente();
 }
 function atiende() {
   for (const [k, t] of mundo.eventos()) {
-    if (k === 1) { if (errores.length < 12 && !errores.includes(t)) errores.push(t), quejas(); }
+    if (k === 1) { if (!placa) falta(t); }
     else if (k === 2) {
-      const [resp, preg] = t.split('|');
-      hechos.push(`A «${preg}» ha respondido «${resp}».`);
-      if (ia) pide('');
+      const [opcion, pregunta] = t.split('|');
+      if (placa) aPlaca('responde', {texto: opcion, pregunta});
+      else { hechos.push(`A «${pregunta}» ha respondido «${opcion}».`); if (ia) pide(''); }
     }
     else if (k === 4) nombre = t, lectura();
     else if (k === 5) { $('narra').textContent = t; if ($('voz').checked) voz?.speak(t).catch(() => {}); }
   }
 }
+function falta(t) { if (errores.length < 12 && !errores.includes(t)) errores.push(t), quejas(); }
 const reloj = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
 let bajoDedo = null;
 function lectura() {
   $('nombre').textContent = nombre || 'Sin nombre';
-  const s = mundo.signos();
+  const s = placa?.signos || mundo.signos();
   let t = `${reloj(s.tiempo)}, ${Math.round(s.calor)} °C`;
   if (s.vivos) t += `, ${s.vivos} ${s.vivos === 1 ? 'criatura' : 'criaturas'}`;
   if (bajoDedo) {
@@ -361,26 +377,31 @@ function donde(ev) {
   const x = Math.floor((dx * c + dy * s) * k + mundo.w / 2), y = Math.floor((dy * c - dx * s) * k + mundo.h / 2);
   return [Math.max(0, Math.min(mundo.w - 1, x)), Math.max(0, Math.min(mundo.h - 1, y))];
 }
-let tocando = false;
+let tocando = false, lejos = false;
+function toca(x, y, pulsa) {
+  mundo.e.toque(x, y, pulsa);
+  if (lejos) dedoLejano(x, y, pulsa);
+}
 lienzo.addEventListener('pointerdown', ev => {
   if (!mundo || ev.button) return;
   ev.preventDefault();
   lienzo.setPointerCapture(ev.pointerId);
   tocando = true;
+  lejos = placa && !mundo.e.preguntando();  // a una pregunta se contesta una sola vez
   const [x, y] = donde(ev);
   bajoDedo = [x, y];
   toques.push([Math.round(x * 100 / mundo.w), Math.round(y * 100 / mundo.h)]);
-  mundo.e.toque(x, y, 1);
+  toca(x, y, 1);
 });
 lienzo.addEventListener('pointermove', ev => {
   if (!mundo) return;
   bajoDedo = donde(ev);
-  if (tocando) mundo.e.toque(...bajoDedo, 1);
+  if (tocando) toca(...bajoDedo, 1);
   if (!(turnoMira = !turnoMira)) lectura();
 });
 let turnoMira = false;
 for (const e of ['pointerup', 'pointercancel']) lienzo.addEventListener(e, ev => {
-  if (tocando) mundo.e.toque(...donde(ev), 0);
+  if (tocando) toca(...donde(ev), 0);
   tocando = false;
 });
 lienzo.addEventListener('pointerleave', () => { bajoDedo = null; if (mundo) lectura(); });
@@ -412,7 +433,6 @@ $('inclina').addEventListener('input', () => {
 $('inclina').addEventListener('dblclick', () => { $('inclina').value = 0; $('inclina').dispatchEvent(new Event('input')); });
 
 async function ponTalla(t) {
-  talla = t;
   const [w, h] = t.split('x').map(v => parseInt(v));
   const m = await Mundo.nuevo(w, h, 400);
   m.e.inclina(Math.sin(giro), Math.cos(giro));
@@ -422,7 +442,15 @@ async function ponTalla(t) {
   mundo = m;
   encaja();
 }
-$('talla').addEventListener('change', async () => { const c = codigo(); await ponTalla($('talla').value); carga(c); });
+$('talla').addEventListener('change', async () => {
+  const v = $('talla').value, f = placas.get(v.slice(6));
+  aMano = !f;  // quien elige una pantalla de mentira no quiere que se la cambien
+  if (!f) talla = v;
+  if (f || placa) return proyecta(f || null);
+  const c = codigo();
+  await ponTalla(talla);
+  carga(c);
+});
 
 const DIBUJO = {
   pausa: 'M5 3h5v18H5zM14 3h5v18h-5z', sigue: 'M6 3l14 9-14 9z',
@@ -432,7 +460,7 @@ function alternaPausa() {
   $('pausa').querySelector('path').setAttribute('d', pausado ? DIBUJO.sigue : DIBUJO.pausa);
   $('pausa').querySelector('span').textContent = pausado ? 'Seguir' : 'Pausa';
 }
-const siguiente = () => { cual = (cual + 1) % D.universos.length; carga(D.universos[cual].codigo); };
+const siguiente = () => { if (placa) return aPlaca('siguiente'); cual = (cual + 1) % D.universos.length; carga(D.universos[cual].codigo); };
 alClic('pausa', alternaPausa);
 alClic('renace', () => carga(codigo()));
 alClic('otro', siguiente);
@@ -454,8 +482,9 @@ function ponMaterias() {
     b.append(dibujo, texto);
     b.onclick = () => {
       eligeMateria(b);
-      if (orden) mundo.linea('DEDO ' + orden);
-      else mundo.linea(leyes.findLast(l => /^\s*DEDO\b/i.test(l.t))?.t.split(';')[0] || 'DEDO mueve');
+      const l = orden ? 'DEDO ' + orden : leyes.findLast(l => /^\s*DEDO\b/i.test(l.t))?.t.trim().split(';')[0] || 'DEDO mueve';
+      mundo.linea(l);
+      if (placa) aPlaca('dedo', {orden: l.slice(5)});
     };
     return b;
   };
@@ -493,11 +522,12 @@ function ponGaleria() {
   retrata();
 }
 const recuerda = () => { try { localStorage.setItem('demiurgo.mios', JSON.stringify(mios)); } catch {} };
-alClic('guarda', () => {
-  mios.unshift({nombre: nombre || 'Sin nombre', codigo: codigo()});
+alClic('guarda', async () => {
+  const u = {nombre: nombre || 'Sin nombre', codigo: codigo()};
+  mios.unshift(u);
   recuerda();
   ponGaleria();
-  avisa($('guarda'), 'Guardado');
+  avisa($('guarda'), !placa ? 'Guardado' : await aPlaca('guarda', {nombre: u.nombre, texto: u.codigo}) ? 'Guardado, y en la placa' : 'Guardado solo aquí');
 });
 // Cada miniatura es un universo de verdad: nace, vive unos segundos y se queda quieto.
 let retratando = 0;
@@ -556,19 +586,26 @@ alClic('copia', async () => {
 });
 let descargas = null;
 alClic('foto', async () => {
+  if (placa) {  // la de su pantalla, no la de esta
+    const r = await fetch('api/foto?id=' + encodeURIComponent(placa.id)).catch(() => null);
+    return r?.ok ? baja(await r.blob()) : parte('La placa no ha mandado la foto. Prueba otra vez.');
+  }
   const k = Math.max(1, Math.round(960 / mundo.w)), c = Object.assign(document.createElement('canvas'), {width: mundo.w * k, height: mundo.h * k}), g = c.getContext('2d');
   g.imageSmoothingEnabled = false;
   g.drawImage(lienzo, 0, 0, c.width, c.height);
-  const data = await new Promise(r => c.toBlob(r, 'image/png')), filename = (nombre || 'universo').replace(/[^\p{L}\p{N} _-]/gu, '') + '.png';
+  baja(await new Promise(r => c.toBlob(r, 'image/png')));
+});
+function baja(data) {
+  const filename = (nombre || 'universo').replace(/[^\p{L}\p{N} _-]/gu, '') + '.png';
   if (descargas) descargas.save({filename, data}).catch(() => {});
   else Object.assign(document.createElement('a'), {href: URL.createObjectURL(data), download: filename}).click();
-});
+}
 function quejas() {
   const q = $('quejas');
   q.hidden = !errores.length;
   if (!errores.length) return;
   q.textContent = 'No se entendió: ' + errores.slice(-3).join('; ') + '. ';
-  if (ia && !pidiendo) {
+  if (ia && !pidiendo && !placa) {  // en la placa se corrige sola
     const b = Object.assign(document.createElement('button'), {className: 'sueto', type: 'button', textContent: 'Que lo corrija la IA'});
     b.onclick = () => pide('Corrige lo que no se entendió.');
     q.append(b);
@@ -576,44 +613,48 @@ function quejas() {
 }
 
 // ------------------------------------------------------------------ la IA
-// Dos cerebros posibles: Claude a través de esta misma página, o el servidor de cerebro/.
+// Dos cerebros posibles: Claude a través de claude.ai, o el servidor de cerebro/, que además
+// trae las placas de verdad.
+const porClaude = async sample => {
+  let conFotos = false;
+  try { conFotos = !!(await sample.limits()).images; } catch {}
+  return {
+    conFotos,
+    async pide(mensaje, foto, alTexto, signal) {
+      const entrada = `${D.persona}\n\n${D.guia}\n\n# Ahora mismo\n\n${mensaje}\n\nResponde solo con órdenes de Génesis, una por línea.`;
+      const r = await sample(entrada, {signal, cache: false, onText: ({text}) => alTexto(text), ...(foto ? {images: [foto]} : {})});
+      alTexto(r.text);
+    },
+  };
+};
+const porCerebro = {
+  conFotos: true,
+  async pide(mensaje, foto, alTexto, signal) {
+    const imagen = foto && await new Promise(r => { const l = new FileReader; l.onload = () => r(l.result.split(',')[1]); l.readAsDataURL(foto); });
+    const r = await fetch('api/dicta', {method: 'POST', signal, headers: {'content-type': 'application/json'}, body: JSON.stringify({mensaje, imagen})});
+    if (!r.ok) throw Object.assign(new Error(await r.text()), {code: 'cerebro'});
+    let t = '';
+    const lector = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    for (let q; !(q = await lector.read()).done;) alTexto(t += q.value);
+  },
+};
 async function buscaIA() {
   if (window.claude?.use) {
     const sample = await window.claude.use('sample');
-    if (!sample) return null;
-    let conFotos = false;
-    try { conFotos = !!(await sample.limits()).images; } catch {}
-    return {
-      conFotos,
-      async pide(mensaje, foto, alTexto, signal) {
-        const entrada = `${D.persona}\n\n${D.guia}\n\n# Ahora mismo\n\n${mensaje}\n\nResponde solo con órdenes de Génesis, una por línea.`;
-        const r = await sample(entrada, {signal, cache: false, onText: ({text}) => alTexto(text), ...(foto ? {images: [foto]} : {})});
-        alTexto(r.text);
-      },
-    };
+    return sample && porClaude(sample);
   }
   if (!location.protocol.startsWith('http')) return null;
-  try {
-    const r = await fetch('api/estado');
-    if (!r.ok || !(await r.json()).listo) return null;
-  } catch { return null; }
-  return {
-    conFotos: true,
-    async pide(mensaje, foto, alTexto, signal) {
-      const imagen = foto && await new Promise(r => { const l = new FileReader; l.onload = () => r(l.result.split(',')[1]); l.readAsDataURL(foto); });
-      const r = await fetch('api/dicta', {method: 'POST', signal, headers: {'content-type': 'application/json'}, body: JSON.stringify({mensaje, imagen})});
-      if (!r.ok) throw Object.assign(new Error(await r.text()), {code: r.status === 429 ? 'rate_limited' : 'servidor'});
-      let t = '';
-      const lector = r.body.pipeThrough(new TextDecoderStream()).getReader();
-      for (let q; !(q = await lector.read()).done;) alTexto(t += q.value);
-    },
-  };
+  const r = await fetch('api/estado').catch(() => null);
+  if (!r?.ok) return null;
+  await encendida;
+  await escuchaCerebro();
+  return ia;
 }
 const decimal = v => v < 1 ? v.toFixed(2) : Math.round(v);
 function estado() {
   const s = mundo.signos(), d = new Date;
   const redonda = talla.endsWith('r') ? ' redonda (las esquinas no se ven)' : '';
-  const l = [`PANTALLA ${mundo.w}x${mundo.h}${redonda}. Son las ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}.`,
+  const l = [`PANTALLA ${mundo.w}x${mundo.h}${redonda}. Son las ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')} del ${d.toLocaleDateString('es', {weekday: 'long', day: 'numeric', month: 'long'})}.`,
     `UNIVERSO "${nombre}", ${Math.round(s.tiempo)} segundos de vida, ${Math.round(s.calor)} °C, cambio ${Math.round(s.cambio)}%${s.quieto > 4 ? `, ${Math.round(s.quieto)} s sin que pase nada` : ''}.`,
     'MATERIAS ' + (s.materias.filter(m => m[1] > 0.004).map(m => `${m[0]} ${decimal(m[1])}%`).join(', ') || 'ninguna'),
     'CRIATURAS ' + (s.seres.filter(m => m[1]).map(m => `${m[0]} ${m[1]}`).join(', ') || 'ninguna')];
@@ -629,14 +670,26 @@ function parte(t, vivo, boton) {
   $('parteTexto').textContent = t;
   $('parte').querySelector('button')?.remove();
   if (boton) $('parte').append(boton);
+  etiqueta();
+}
+// Lo que la IA está haciendo, cuando no hay nada nuevo que contar.
+const reposo = () => parte(placa?.parte.t || (mente && !mente.lista ? mente.motivo : 'La IA está en reposo.'), placa?.parte.vivo);
+// Mientras piensa, el botón la para; salvo que ya haya escrita otra petición, que la sustituye.
+const etiqueta = () => { $('crear').textContent = $('parte').classList.contains('vivo') && !$('dicho').value.trim() ? 'Parar' : 'Crear'; };
+$('dicho').addEventListener('input', etiqueta);
+function callaIA() {
+  if (!pidiendo) return;
+  pidiendo.abort();
+  pidiendo = null;
+  reposo();
 }
 async function pide(texto) {
-  if (pidiendo) return pidiendo.abort();
   ultimaVez = performance.now();
-  if (!ia) { parte('Buscando a la IA…', true); ia = await iaLista; }
+  if (placa && mente.lista) return aPlaca('pide', {texto});
+  if (!ia && !mente) { parte('Buscando a la IA…', true); ia = await iaLista; }
   if (!ia) return sinIA(texto);
-  const control = pidiendo = new AbortController, mio = turno;
-  $('crear').textContent = 'Parar';
+  pidiendo?.abort();
+  const control = pidiendo = new AbortController, mia = () => pidiendo === control;
   parte('Pensando… suele tardar entre 5 y 30 segundos.', true);
   if (pausado) alternaPausa();
   const mensaje = estado() + (texto ? `\n\nLA PERSONA PIDE\n${texto}` : '\n\nLa persona acaba de responder. Sigue tú.');
@@ -646,7 +699,7 @@ async function pide(texto) {
   quejas();
   let dado = 0, entero = '', lineas = 0;
   const alTexto = (t, fin) => {
-    if (mio !== turno) return;  // mientras pensaba, han cargado otro universo
+    if (!mia()) return;  // mientras pensaba, han pedido otra cosa
     entero = t;
     for (let q; (q = t.indexOf('\n', dado)) >= 0 || (fin && dado < t.length);) {
       const l = t.slice(dado, q < 0 ? t.length : q).trimEnd();
@@ -660,16 +713,17 @@ async function pide(texto) {
   try {
     await ia.pide(mensaje, foto, alTexto, control.signal);
     alTexto(entero, true);
-    parte(lineas ? `${lineas} ${lineas === 1 ? 'ley nueva' : 'leyes nuevas'}. Puedes pedir otra cosa.` : 'Ha preferido no tocar nada.');
+    if (mia()) parte(lineas ? `${lineas} ${lineas === 1 ? 'ley nueva' : 'leyes nuevas'}. Puedes pedir otra cosa.` : 'Ha preferido no tocar nada.');
   } catch (e) {
+    if (!mia()) return;
     if (control.signal.aborted) parte('Parado. Lo dictado hasta ahora se cumple.');
     else if (e?.code === 'rate_limited') parte('La IA necesita un respiro. Prueba en un par de minutos.');
     else if (e?.code === 'not_granted') { ia = null; iaLista = Promise.resolve(null); parte('Sin permiso para usar la IA. El universo sigue por instinto.'); }
-    else { console.error(e); parte('La IA no ha respondido.', false, Object.assign(document.createElement('button'), {className: 'sueto', type: 'button', textContent: 'Reintentar', onclick: () => pide(texto)})); }
+    else { console.error(e); parte(e?.code === 'cerebro' && e.message || 'La IA no ha respondido.', false, Object.assign(document.createElement('button'), {className: 'sueto', type: 'button', textContent: 'Reintentar', onclick: () => pide(texto)})); }
   }
-  if (pidiendo === control) pidiendo = null;
+  if (!mia()) return;
+  pidiendo = null;
   ultimaVez = performance.now();
-  $('crear').textContent = 'Crear';
   quejas();
 }
 // Sin IA todavía se puede: órdenes escritas a mano, o el universo guardado que más se parezca.
@@ -679,29 +733,157 @@ function sinIA(texto) {
   let mejor = -1, puntos = 0;
   D.universos.forEach((u, i) => { const c = llano(u.nombre + ' ' + u.nombre + ' ' + u.id + ' ' + u.codigo), n = palabras.filter(p => c.includes(p.replace(/s$/, ''))).length; if (n > puntos) puntos = n, mejor = i; });
   if (mejor >= 0) carga(D.universos[mejor].codigo, mejor);
-  parte(mejor >= 0 ? 'Aquí no hay IA conectada: esto es lo más parecido que hay en la memoria.' : 'Aquí no hay IA conectada. Prueba un universo de la memoria o escribe tú las leyes.');
+  parte((mente?.motivo || 'Aquí no hay IA conectada.') + (mejor >= 0 ? ' Esto es lo más parecido que hay en la memoria.' : ' Prueba un universo de la memoria o escribe tú las leyes.'));
 }
 $('peticion').addEventListener('submit', ev => {
   ev.preventDefault();
   const t = $('dicho').value.trim();
-  if (pidiendo) return pidiendo.abort();
-  if (!t) return $('dicho').focus();
+  if (!t) return placa?.parte.vivo ? aPlaca('para') : pidiendo ? pidiendo.abort() : $('dicho').focus();
   $('dicho').value = '';
+  etiqueta();
   if (/^[A-ZÑ]{2,}\s/.test(t) && !/[a-z]{3,} [a-z]{3,} [a-z]{3,} [a-z]{3,}/.test(t)) {  // ya es Génesis
+    if (placa) return aPlaca('dicta', {texto: t});
     apunta(t);
     mundo.dicta(t + '\n');
   } else pide(t);
 });
 $('ideas').append(...['Sorpréndeme', 'Que llueva oro', 'Un reloj hecho de hormigas', 'Un juego de dos minutos', 'Hazlo de noche'].map(t => {
   const b = Object.assign(document.createElement('button'), {className: 'sueto', type: 'button', textContent: t});
-  b.onclick = () => { if (!pidiendo) pide(t === 'Sorpréndeme' ? 'Sorpréndeme con un universo que nadie haya imaginado.' : t); };
+  b.onclick = () => { pide(t === 'Sorpréndeme' ? 'Sorpréndeme con un universo que nadie haya imaginado.' : t); };
   return b;
 }));
 
+// ------------------------------------------------------------------ las placas de verdad
+// Cuando esta página la sirve el cerebro, las placas de casa salen en la lista de pantallas. A la
+// que se elige la dirige él: lo que se pide o se toca aquí va a la placa, y esta pantalla es su
+// gemela, que cumple las mismas leyes según se van dictando.
+const dolares = v => v.toFixed(2).replace('.', ',') + ' $';
+async function aPlaca(haz, datos) {
+  const r = await fetch('api/placa', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({id: placa.id, haz, ...datos})}).catch(() => null);
+  if (!r?.ok) parte(r ? await r.text() : 'El cerebro no contesta.');
+  return !!r?.ok;
+}
+function ponPlacas() {
+  const g = Object.assign(document.createElement('optgroup'), {label: 'En tu placa'});
+  g.append(...[...placas.values()].map(f => new Option(`${f.id}, ${f.w} × ${f.h}`, 'placa:' + f.id)));
+  if (!placas.size) g.append(Object.assign(new Option('Ninguna todavía'), {disabled: true}));
+  $('talla').querySelector('optgroup')?.remove();
+  $('talla').prepend(g);
+  $('talla').value = placa ? 'placa:' + placa.id : talla;
+}
+async function proyecta(f) {  // null: solo en esta página
+  callaIA();
+  if (pausado) alternaPausa();
+  placa = f;
+  document.body.classList.toggle('enplaca', !!f);
+  $('gemela').hidden = !f;
+  ponPlacas();
+  if (f) {
+    $('gemela').textContent = `En directo en tu placa ${f.id}, ${f.porCable ? 'por cable' : 'por WiFi'}. Lo que tocas aquí se toca allí. Las leyes son las mismas; el azar, no.`;
+    $('brillo').value = f.brillo;
+    $('inclina').value = giro = 0;
+  }
+  reposo();
+  await ponTalla(f ? `${f.w}x${f.h}${f.redonda ? 'r' : ''}` : talla);
+  if (placa === f) estrena(f ? f.leyes : leyes);
+}
+// Un toque a distancia. Va una petición cada vez, y mientras tanto solo importa el último sitio.
+let dedos = [], llevando = false;
+async function dedoLejano(x, y, pulsa) {
+  ultimoDedo = performance.now();
+  if (pulsa && dedos.at(-1)?.pulsa) dedos.pop();
+  dedos.push({x, y, pulsa});
+  if (llevando) return;
+  llevando = true;
+  while (dedos.length && placa) { await aPlaca('dedo', dedos.shift()); await espera(30); }
+  llevando = false;
+}
+setInterval(() => { if (tocando && lejos && placa) dedoLejano(...bajoDedo, 1); }, 400);  // sin noticias, la placa levanta el dedo
+$('brillo').addEventListener('change', () => aPlaca('brillo', {valor: +$('brillo').value}));
+
+function escuchaCerebro() {
+  const oido = new EventSource('api/vivo');
+  return new Promise(listo => {
+    oido.onmessage = ev => { oye(JSON.parse(ev.data)); listo(); };
+    oido.onerror = () => { if (placa) parte('El cerebro no contesta. Sigo intentándolo.'); listo(); };
+  });
+}
+function oye(m) {
+  const f = placas.get(m.id), mia = !!f && f === placa;
+  if (m.id && !f) return;
+  switch (m.que) {
+    case 'todo':
+      for (const id of [...placas.keys()]) if (!m.placas.some(p => p.id === id)) oye({que: 'adios', id});
+      oye({que: 'mente', ...m.mente});
+      for (const p of m.placas) oye({que: 'placa', placa: p});
+      ponPlacas();
+      break;
+    case 'mente': {
+      const cambia = mente?.lista !== m.lista;
+      mente = m;
+      ia = m.lista ? porCerebro : null;
+      $('gasto').hidden = !m.lista && !m.gastado;
+      $('gasto').textContent = `Hoy ${dolares(m.gastado)} de ${dolares(m.presupuesto)}`;
+      if (cambia && !pidiendo) reposo();
+      break;
+    }
+    case 'placa': {
+      const p = m.placa, ya = placas.get(p.id);
+      placas.set(p.id, Object.assign(ya || {}, p));
+      if (!placa && !aMano) return void proyecta(placas.get(p.id));
+      ponPlacas();
+      if (ya && ya === placa) {
+        if (codigo() !== p.leyes.map(l => l.t).join('\n')) estrena(p.leyes);
+        reposo();
+      }
+      break;
+    }
+    case 'adios':
+      placas.delete(m.id);
+      if (mia) proyecta(null).then(() => placa || parte('La placa se ha ido. En cuanto vuelva, sigo en ella.'));
+      else ponPlacas();
+      break;
+    case 'leyes':
+      Object.assign(f, {leyes: m.leyes, nombre: m.nombre});
+      if (mia) estrena(f.leyes);
+      break;
+    case 'ley':
+      f.leyes = suma(f.leyes, m.t, m.piden);
+      if (!mia) break;
+      if (COMIENZA.test(m.t)) errores = [], quejas();
+      apunta(m.t, m.piden);
+      if (!m.piden) mundo.dicta(m.t + '\n');
+      break;
+    case 'olvida': if (mia) mundo.olvida(); break;
+    case 'signos': f.signos = m.signos;  // y sigue
+    case 'nombre':
+      f.nombre = m.nombre;
+      if (mia) nombre = m.nombre, lectura();
+      break;
+    case 'falta': if (mia) falta(m.t); break;
+    case 'respuesta': if (mia) mundo.dicta('CALLA\n'); break;  // ya no hay nada que preguntar
+    case 'toque':
+      if (!mia || tocando || performance.now() - ultimoDedo < 1500) break;  // el mío ya se ha visto
+      mundo.e.toque(m.x * mundo.w / 100, m.y * mundo.h / 100, 1);
+      setTimeout(() => mundo.e.toque(m.x * mundo.w / 100, m.y * mundo.h / 100, 0), 150);
+      break;
+    case 'parte':
+      f.parte = {t: m.t, vivo: m.vivo};
+      if (!mia) break;
+      if (m.vivo && errores.length) errores = [], quejas();
+      reposo();
+      break;
+  }
+}
+
 // ------------------------------------------------------------------ lo que ofrece claude.ai
-let voz = null, iaLista = buscaIA().then(x => { ia ??= x; quejas(); return x; }).catch(() => null);
 const usa = async n => { try { return await window.claude?.use?.(n) ?? null; } catch { return null; } };
-usa('tts').then(v => { voz = v; $('vozCaja').hidden = !v; });
+let voz = null;
+// Fuera de claude.ai, el propio navegador sabe leer en voz alta.
+const vozPropia = !window.claude?.use && window.speechSynthesis && {
+  speak: async t => speechSynthesis.speak(Object.assign(new SpeechSynthesisUtterance(t), {lang: 'es-ES'})), stop: () => speechSynthesis.cancel(),
+};
+usa('tts').then(v => { voz = v || vozPropia; $('vozCaja').hidden = !voz; });
 $('voz').addEventListener('change', () => { if (!$('voz').checked) voz?.stop(); });
 if (window.claude?.use) usa('downloads').then(d => { descargas = d; $('foto').hidden = !d; });
 else $('foto').hidden = false;
@@ -710,7 +892,7 @@ usa('dictation').then(d => {
   const b = $('micro'), campo = $('dicho');
   let base = '', oyendo = false;
   b.hidden = false;
-  const junta = t => { campo.value = (base ? base + ' ' : '') + t; };
+  const junta = t => { campo.value = (base ? base + ' ' : '') + t; etiqueta(); };
   d.onPartial(({text}) => junta(text));
   d.onFinal(({text}) => { junta(text); base = campo.value; });
   d.onState(({state}) => { oyendo = state === 'listening'; b.setAttribute('aria-pressed', oyendo); });
@@ -756,17 +938,20 @@ mide.observe(document.body);
 
 // ------------------------------------------------------------------ encender
 async function enciende(guardado) {
-  if (guardado.talla) $('talla').value = guardado.talla;
+  if (guardado.talla) $('talla').value = talla = guardado.talla;
   ponMaterias();
-  await ponTalla(guardado.talla || talla);
+  await ponTalla(talla);
   carga(guardado.leyes || D.universos[0].codigo, guardado.cual || 0);
   requestAnimationFrame(cuadro);
   await espera(400);
   ponGaleria();
 }
 window.claude?.hot?.snapshot?.(() => ({talla, leyes: codigo(), cual, dicho: $('dicho').value}));
-const arranca = d => { d ||= {}; $('dicho').value = d.dicho || ''; return enciende(d); };
+let yaEsta;
+const encendida = new Promise(r => { yaEsta = r; });
+const arranca = d => { d ||= {}; $('dicho').value = d.dicho || ''; return enciende(d).then(yaEsta); };
 if (window.claude?.hot?.ready) window.claude.hot.ready(arranca); else arranca(window.claude?.hot?.data);
+let iaLista = buscaIA().then(x => { ia ??= x; quejas(); return x; }).catch(() => null);
 }
 </script>
 </body>

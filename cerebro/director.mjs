@@ -42,14 +42,14 @@ export class Director {
   #turno = null; #solas = 0; #proxima = Infinity; #cita = 0; #nace = 0;
   #persona = 0; #dictado = 0; #toque = 0; #turnoFin = 0; #corregible = false; #atenta = null;
 
-  constructor({ mente, memoria, avisa, cada }) {
-    Object.assign(this, { mente, memoria, avisa, cada: cada * MINUTO });
+  constructor({ mente, memoria, avisa, cada, miran }) {
+    Object.assign(this, { mente, memoria, avisa, cada: cada * MINUTO, miran });
   }
   get id() { return this.placa.id; }
   get viva() { return !!this.placa?.viva; }
   ficha() {
-    const { id, w, h, redonda, tactil, nombre, signos, porCable } = this.placa;
-    return { id, w, h, redonda, tactil, nombre, signos, porCable, leyes: this.leyes, parte: this.parte };
+    const { id, w, h, redonda, tactil, brillo, nombre, signos, porCable } = this.placa;
+    return { id, w, h, redonda, tactil, brillo, nombre, signos, porCable, leyes: this.leyes, parte: this.parte };
   }
   #cuenta(que, datos) { this.avisa({ que, id: this.id, ...datos }); }
   #informa(t, vivo = false) {
@@ -124,14 +124,18 @@ export class Director {
     this.para();
     this.#presente();
     const lineas = texto.split('\n').map(l => l.trimEnd()).filter(l => l.trim()).slice(0, 300);
-    if (lineas.some(l => COMIENZA.test(l))) this.#limpia();
+    if (lineas.some(l => COMIENZA.test(l))) this.#limpia(), this.#olvida();
     for (const l of lineas) this.#apunta(l, /^\s*#/.test(l));
     this.placa.manda(lineas.filter(l => !/^\s*[#!]/.test(l)).join('\n'));
   }
   para() {
     if (!this.#suelta()) return;
-    this.placa.olvida();
+    this.#olvida();
     this.placa.manda('!piensa 0');
+  }
+  #olvida() {  // que no se cumpla lo que estuviera esperando su turno
+    this.placa.olvida();
+    this.#cuenta('olvida');
   }
   #suelta() {  // deja a medias lo que la IA estuviera diciendo
     if (!this.#turno) return false;
@@ -217,7 +221,8 @@ export class Director {
   }
   #estado() {
     const { w, h, redonda, tactil, nombre, signos: s } = this.placa, d = new Date();
-    const l = [`PANTALLA ${w}x${h}${redonda ? ' redonda (las esquinas no se ven)' : ''}${tactil ? ', se toca con el dedo' : ', no es táctil: no hagas preguntas ni juegos de tocar'}. Son las ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')} del ${d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' })}.`];
+    const toca = tactil ? 'se toca con el dedo' : this.miran() ? 'la persona la toca desde su móvil o su ordenador' : 'no es táctil: no hagas preguntas ni juegos de tocar';
+    const l = [`PANTALLA ${w}x${h}${redonda ? ' redonda (las esquinas no se ven)' : ''}, ${toca}. Son las ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')} del ${d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' })}.`];
     if (s) {
       l.push(`UNIVERSO "${nombre}", ${s.tiempo} segundos de vida, ${s.calor} °C, cambio ${s.cambio}%${s.quieto > 4 ? `, ${s.quieto} s sin que pase nada` : ''}${s.sala < 100 ? `, luz de la habitación ${s.sala}` : ''}.`,
         'MATERIAS ' + (s.materias.map(([n, v]) => `${n} ${decimal(v)}%`).join(', ') || 'ninguna'),

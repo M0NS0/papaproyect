@@ -79,6 +79,7 @@ API(encola) int encola(int n) { return m->encolar(buzon_, entre(n, 0, (int)sizeo
 API(vacia) void vacia() { m->vaciaCola(); }
 API(ocupado) int ocupado() { return m->ocupado(); }
 API(toque) void toque(int x, int y, int p) { m->toque(x, y, p != 0); }
+API(preguntando) int preguntando() { return m->preguntando(); }
 API(inclina) void inclina(float gx, float gy) { m->inclina(gx, gy); }
 API(piensa) void piensa(int si) { m->piensa(si != 0); }
 API(redonda) void redonda(int si) { m->redonda = si != 0; }
