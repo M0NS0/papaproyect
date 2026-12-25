@@ -1,0 +1,771 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Demiurgo, universos de píxeles</title>
+<meta name="claude:search" content="Simulador de partículas para pantallas de ESP32: cada píxel es un átomo de arena, agua, lava, fuego o seres vivos, y Claude escribe en directo las leyes físicas de cada universo. Se pide un mundo con palabras, se toca con el dedo, se inclina la placa y se editan sus leyes. Parecido a un falling sand o un juego de la vida dirigido por una IA. La página imita una placa amarilla con su pantalla TFT.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=National+Park:wght@500;700;800&family=Sometype+Mono:wght@400;700&display=swap">
+<style>
+/* La página es la placa: amarilla como la ESP32 con pantalla más conocida, con sus pistas,
+   sus taladros y sus rótulos de serigrafía. El único color que no es suyo lo pone la pantalla. */
+:root{color-scheme:light dark;
+--placa:light-dark(#f4c21d,#33290d);--pista:light-dark(#e9b411,#3e3212);--tinta:light-dark(#1b170c,#f7e8b4);
+--tenue:light-dark(#574711,#cdbb80);--papel:light-dark(#fffaf0,#1c1608);--linea:light-dark(#1b170c,#a8955a);
+--led:#e5322d;--negro:#121214;--grabado:#d9d6cb;
+--rotulo:"National Park","Avenir Next","Segoe UI",system-ui,sans-serif;--codigo:"Sometype Mono",ui-monospace,Menlo,Consolas,monospace}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html{overflow-x:clip}
+body{margin:0;background:var(--placa);color:var(--tinta);font:500 16px/1.5 var(--rotulo);overflow-x:clip;position:relative}
+#pistas{position:absolute;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+#pistas path{fill:none;stroke:var(--pista);stroke-width:5;stroke-linejoin:round}
+#pistas circle{fill:var(--placa);stroke:var(--pista);stroke-width:4}
+h1,h2,p{margin:0}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;font-weight:800;letter-spacing:-.01em}
+h2{font-size:22px;line-height:1.15;font-weight:800}
+button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
+:focus-visible{outline:3px solid var(--tinta);outline-offset:3px}
+.chip :focus-visible{outline-color:#f4c21d}
+
+header,#habla,#mandos,#lectura{position:relative;z-index:1}
+header{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;max-width:1240px;margin:auto;padding:18px 20px 14px}
+header p{flex:1 1 320px;max-width:60ch;color:var(--tenue);line-height:1.35}
+header nav{display:flex;gap:4px;align-items:center;--claude-color:var(--tinta);--claude-background:transparent;--claude-font-family:var(--rotulo)}
+main{max-width:1240px;margin:auto;padding:0 20px 40px;display:grid;gap:22px;grid-template-columns:minmax(0,1fr)}
+
+/* ------- la pantalla */
+#hueco{position:relative;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;margin:5px 0}
+#hueco>*{grid-area:1/1}
+/* la luz de la pantalla cae sobre la placa: suma luz, nunca ensucia */
+#halo{filter:blur(30px) saturate(1.7) brightness(1.25);mix-blend-mode:screen;pointer-events:none}
+#modulo{position:relative;z-index:1;padding:14px;background:var(--negro);border-radius:14px;box-shadow:0 0 0 2px #3a3a3e,0 0 0 5px #c9c7bd,0 10px 30px #0006;touch-action:none}
+#pantalla{display:block;image-rendering:pixelated;background:#000;cursor:crosshair;touch-action:none;border-radius:2px}
+.redonda,.redonda #pantalla{border-radius:50%!important}
+#lectura{display:flex;justify-content:space-between;gap:4px 18px;flex-wrap:wrap;margin-top:12px;min-height:24px;font-variant-numeric:tabular-nums}
+#lectura b{font-weight:800}
+#lectura span{color:var(--tenue)}
+#mandos{display:flex;flex-wrap:wrap;gap:12px 16px;align-items:center;align-content:start}
+.tecla{display:inline-flex;align-items:center;gap:9px;min-height:44px;padding:0 4px 0 0;background:none;border:0;cursor:pointer;font-weight:700}
+.tecla i{width:40px;height:40px;flex:none;border-radius:6px;display:grid;place-items:center;
+background:radial-gradient(circle at 5px 5px,#8d8b83 2px,#0000 2.5px),radial-gradient(circle at 35px 5px,#8d8b83 2px,#0000 2.5px),radial-gradient(circle at 5px 35px,#8d8b83 2px,#0000 2.5px),radial-gradient(circle at 35px 35px,#8d8b83 2px,#0000 2.5px),linear-gradient(#e9e7de,#bdbbb1);box-shadow:0 1px 3px #0006}
+.tecla svg{width:26px;height:26px;padding:6px;border-radius:50%;background:#1d1d20;fill:#fff;box-shadow:0 2px 0 #000;transition:transform .08s,box-shadow .08s}
+.tecla:active svg{transform:translateY(2px);box-shadow:0 0 0 #000}
+.inter{display:inline-flex;align-items:center;gap:9px;min-height:44px;cursor:pointer;font-weight:700}
+.inter input{appearance:none;width:44px;height:24px;margin:0;border:2px solid var(--linea);border-radius:5px;background:var(--papel);position:relative;cursor:pointer}
+.inter input::after{content:"";position:absolute;inset:2px auto 2px 2px;width:16px;border-radius:2px;background:var(--linea);transition:transform .15s}
+.inter input:checked{background:var(--tinta)}
+.inter input:checked::after{transform:translateX(20px);background:var(--placa)}
+.ajuste{display:inline-flex;align-items:center;gap:10px;min-height:44px;font-weight:700}
+.ajuste select{height:44px;border:2px solid var(--linea);border-radius:6px;background:var(--papel);padding:0 8px;font-weight:500}
+input[type=range]{appearance:none;width:150px;height:44px;margin:0;background:none;cursor:grab}
+input[type=range]::-webkit-slider-runnable-track{height:8px;border-radius:4px;background:linear-gradient(90deg,#0000 49%,var(--placa) 49% 51%,#0000 51%),var(--linea)}
+input[type=range]::-moz-range-track{height:8px;border-radius:4px;background:var(--linea)}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:24px;height:24px;margin-top:-8px;border-radius:50%;background:#f3f1e8;border:3px solid #1b170c}
+input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;background:#f3f1e8;border:3px solid #1b170c}
+
+/* ------- hablar */
+#habla form{display:flex;gap:8px;margin-top:10px}
+#habla label{font-size:22px;font-weight:800;line-height:1.15}
+#dicho{flex:1;height:52px;border:2px solid var(--linea);border-radius:8px;background:var(--papel);padding:0 14px;font-size:17px}
+#dicho::placeholder{color:var(--tenue);opacity:1}
+.lleno{height:52px;border:0;border-radius:8px;background:var(--tinta);color:var(--placa);font-weight:800;padding:0 20px;cursor:pointer;white-space:nowrap}
+.icono{width:52px;height:52px;flex:none;border:2px solid var(--linea);border-radius:8px;background:var(--papel);cursor:pointer;display:grid;place-items:center}
+.icono svg{width:24px;height:24px;fill:var(--tinta)}
+.icono[aria-pressed=true]{background:var(--led)}.icono[aria-pressed=true] svg{fill:#fff}
+#ideas{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.sueto{min-height:44px;padding:0 14px;border:2px solid var(--linea);border-radius:8px;background:none;cursor:pointer;font-weight:700}
+.sueto:hover,.sueto[aria-pressed=true]{background:var(--tinta);color:var(--placa)}
+#parte{display:flex;align-items:center;gap:10px;margin-top:10px;min-height:24px;line-height:1.35}
+#parte i{width:16px;height:9px;flex:none;border-radius:2px;background:#8c6f6a;box-shadow:-4px 0 0 #d9d7cd,4px 0 0 #d9d7cd}
+#parte.vivo i{background:var(--led);animation:late 1s ease-in-out infinite alternate}
+#parte button{min-height:44px}
+@keyframes late{to{background:#ff9d8f;box-shadow:-4px 0 0 #d9d7cd,4px 0 0 #d9d7cd,0 0 14px 4px #ff4a3cb0}}
+
+/* ------- materias */
+#materias{display:flex;gap:10px;overflow-x:auto;padding:10px 4px 8px;margin:0 -4px;scrollbar-width:thin;scrollbar-color:var(--linea) transparent}
+.materia{flex:none;width:76px;padding:0;border:0;background:none;cursor:pointer;font-size:14px;font-weight:700;line-height:1.2;text-align:center}
+.materia canvas,.materia svg{display:block;width:76px;height:44px;margin-bottom:5px;border-radius:4px;image-rendering:pixelated;background:#1b1b1f;
+border:solid #cfcdc3;border-width:0 9px;fill:#f7e8b4;padding:0}
+.materia svg{padding:10px 0}
+.materia[aria-pressed=true] canvas,.materia[aria-pressed=true] svg{box-shadow:0 0 0 3px var(--placa),0 0 0 6px var(--tinta)}
+
+/* ------- el chip de las leyes */
+.chip{position:relative;background:#17171a;color:var(--grabado);border-radius:8px;padding:18px 20px 16px;margin:0 12px;display:flex;flex-direction:column;box-shadow:0 6px 18px #0005}
+.chip::before,.chip::after{content:"";position:absolute;top:18px;bottom:18px;width:12px;background:repeating-linear-gradient(#cfcdc3 0 9px,#8f8d84 9px 11px,#0000 11px 22px)}
+.chip::before{right:100%}.chip::after{left:100%}
+.chip h2{display:flex;align-items:center;gap:10px}
+.chip h2::before{content:"";width:13px;height:13px;border-radius:50%;background:#0a0a0b;box-shadow:inset 0 1px 2px #000,0 0 0 1px #2c2c31}
+#leyes{list-style:none;margin:12px 0;padding:0;overflow:auto;height:300px;font:400 14px/1.6 var(--codigo);overflow-wrap:anywhere;scrollbar-width:thin;scrollbar-color:#55555c transparent}
+#leyes li{padding-left:1.4em;text-indent:-1.4em}
+#leyes li b{color:#fff}
+#leyes .piden{color:#f4c21d}
+#leyes .nueva{animation:graba 1.4s ease-out}
+@keyframes graba{from{background:#f4c21d;color:#17171a}}
+#editor{margin:12px 0;height:300px;resize:vertical;background:#0c0c0e;color:var(--grabado);border:1px solid #44444b;border-radius:6px;padding:10px;font:400 16px/1.55 var(--codigo)}
+.chip .fila{display:flex;flex-wrap:wrap;gap:8px}
+.chip .sueto{border-color:#6d6c70;font-size:15px}
+.chip .sueto:hover{background:#d9d6cb;color:#17171a}
+#quejas{margin-top:10px;font-size:14px;line-height:1.4;color:#ffb3a7}
+
+/* ------- la memoria */
+#memoria>p{color:var(--tenue);margin:4px 0 14px;max-width:70ch}
+#galeria{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:18px 16px}
+.mundo{position:relative}
+.mundo>button:first-child{display:block;width:100%;padding:0;border:0;background:none;cursor:pointer;font-weight:700;text-align:left;line-height:1.25}
+.mundo canvas{display:block;width:100%;aspect-ratio:4/3;margin-bottom:7px;border:6px solid var(--negro);border-radius:7px;image-rendering:pixelated;background:#000;box-shadow:0 0 0 1px #3a3a3e,0 4px 12px #0004;transition:transform .15s}
+.mundo>button:first-child:hover canvas{transform:translateY(-3px)}
+.mundo .quita{position:absolute;top:10px;right:10px;width:44px;height:44px;border:0;background:none;cursor:pointer;display:grid;place-items:center}
+.quita svg{width:26px;height:26px;padding:7px;border-radius:50%;background:#121214;stroke:#fff;stroke-width:3;fill:none}
+.oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+@media(min-width:1000px){
+main{grid-template-columns:minmax(0,1.72fr) minmax(0,1fr);grid-template-areas:"mesa habla" "mesa chip" "mandos chip" "dedo dedo" "memoria memoria";grid-template-rows:auto auto 1fr;column-gap:36px}
+#mesa{grid-area:mesa}#mandos{grid-area:mandos}#habla{grid-area:habla}.chip{grid-area:chip}#dedo{grid-area:dedo}#memoria{grid-area:memoria}
+#leyes,#editor{flex:1 1 0;height:auto;min-height:220px}}
+@media(max-width:480px){header{padding:12px 14px 10px}header p{font-size:15px}main{padding:0 14px 32px;gap:18px}#modulo{padding:8px;border-radius:11px}.lleno{padding:0 15px}#mandos{gap:4px 14px}
+#habla label{font-size:20px}#ideas{flex-wrap:nowrap;overflow-x:auto;margin:10px -14px 0;padding:0 14px 4px;scrollbar-width:none}#ideas .sueto{flex:none}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg id="pistas" aria-hidden="true"></svg>
+<header>
+  <h1>Demiurgo</h1>
+  <p>Un universo en una pantalla de ESP32. Cada píxel es un átomo, y la IA no dibuja: dicta las leyes.</p>
+  <nav><claude-people></claude-people><claude-comment></claude-comment><claude-share></claude-share></nav>
+</header>
+
+<main>
+  <section id="mesa" aria-label="La pantalla">
+    <div id="hueco">
+      <canvas id="halo" width="32" height="24" aria-hidden="true"></canvas>
+      <div id="modulo"><canvas id="pantalla" width="320" height="240" role="img" aria-label="Universo en marcha. Tócalo para intervenir."></canvas></div>
+    </div>
+    <div id="lectura"><b id="nombre">Encendiendo</b><span id="pulso"></span></div>
+  </section>
+
+  <section id="habla">
+    <label for="dicho">Pide un universo, o que cambie este</label>
+    <form id="peticion">
+      <input id="dicho" autocomplete="off" maxlength="400" placeholder="Un faro en plena tormenta" enterkeyhint="send">
+      <button class="icono" id="micro" type="button" hidden aria-pressed="false" aria-label="Dictar con la voz"><svg viewBox="0 0 24 24"><path d="M12 15a4 4 0 0 0 4-4V5a4 4 0 0 0-8 0v6a4 4 0 0 0 4 4zm7-4a7 7 0 0 1-14 0H3a9 9 0 0 0 8 8.900V23h2v-3.100A9 9 0 0 0 21 11z"/></svg></button>
+      <button class="lleno" id="crear" type="submit">Crear</button>
+    </form>
+    <div id="ideas"></div>
+    <div id="parte" role="status"><i aria-hidden="true"></i><span id="parteTexto">La IA está en reposo.</span></div>
+  </section>
+
+  <section id="mandos" aria-label="Mandos">
+    <button class="tecla" id="pausa" type="button"><i><svg viewBox="0 0 24 24"><path d="M5 3h5v18H5zM14 3h5v18h-5z"/></svg></i><span>Pausa</span></button>
+    <button class="tecla" id="renace" type="button"><i><svg viewBox="0 0 24 24"><path d="M12 4V0L5 6l7 6V8a5.500 5.500 0 1 1-5.500 5.500H2.500A9.500 9.500 0 1 0 12 4z"/></svg></i><span>Reiniciar</span></button>
+    <button class="tecla" id="otro" type="button"><i><svg viewBox="0 0 24 24"><path d="M3 3l12 9-12 9zM16 3h5v18h-5z"/></svg></i><span>Siguiente</span></button>
+    <label class="inter" title="Cuando nadie dice nada, el universo provoca algo por su cuenta"><input type="checkbox" id="instinto" checked>Improvisa</label>
+    <label class="inter" id="vozCaja" hidden><input type="checkbox" id="voz">Voz</label>
+    <label class="ajuste">Inclinar<input type="range" id="inclina" min="-180" max="180" value="0" aria-label="Inclinar la placa, en grados"></label>
+    <label class="ajuste">Pantalla<select id="talla">
+      <option value="320x240">320 × 240</option><option value="240x320">240 × 320</option><option value="240x240r">240 redonda</option>
+      <option value="480x320">480 × 320</option><option value="135x240">135 × 240</option><option value="128x128">128 × 128</option></select></label>
+    <button class="sueto" id="foto" type="button" hidden>Guardar foto</button>
+  </section>
+
+  <section class="chip" aria-label="Leyes del universo">
+    <h2>Las leyes de este universo</h2>
+    <ol id="leyes" tabindex="0"></ol>
+    <textarea id="editor" hidden spellcheck="false" aria-label="Leyes en Génesis"></textarea>
+    <div class="fila">
+      <button class="sueto" id="edita" type="button">Editar</button>
+      <button class="sueto" id="cancela" type="button" hidden>Descartar</button>
+      <button class="sueto" id="copia" type="button">Copiar</button>
+      <button class="sueto" id="guarda" type="button">Guardar en la memoria</button>
+    </div>
+    <p id="quejas" hidden></p>
+  </section>
+
+  <section id="dedo">
+    <h2>Tu dedo vierte</h2>
+    <div id="materias"></div>
+  </section>
+
+  <section id="memoria">
+    <h2>Universos en la memoria</h2>
+    <p>Son texto: el mayor no llega a 2 KB. Caben en la placa y funcionan sin WiFi y sin IA. Las miniaturas son el propio motor, a 160 × 120.</p>
+    <div id="galeria"></div>
+  </section>
+</main>
+<p id="narra" class="oculto" aria-live="polite"></p>
+
+<script src="datos.js"></script>
+<script>
+{
+const D = window.DEMIURGO, $ = id => document.getElementById(id);
+const escribe = new TextEncoder(), lee = new TextDecoder();
+const TPS = 32, N_ELEM = 16, N_ESP = 8;
+const espera = ms => new Promise(r => setTimeout(r, ms));
+const alClic = (id, f) => $(id).addEventListener('click', f);
+
+// ------------------------------------------------------------------ el motor
+// El mismo código C++ que corre en la placa, compilado a WebAssembly.
+let motor;
+class Mundo {
+  static async nuevo(w, h, particulas) {
+    motor ??= WebAssembly.compile(Uint8Array.from(atob(D.motor), c => c.charCodeAt(0)));
+    const m = new Mundo;
+    m.e = (await WebAssembly.instantiate(await motor, {})).exports;
+    m.w = w; m.h = h;
+    if (!m.e.iniciar(w, h, particulas, Math.random() * 2 ** 32 >>> 0)) throw new Error('No cabe ese universo');
+    m.buzon = m.e.buzon();
+    m.pendiente = new Uint8Array(0);
+    m.ponHora();
+    return m;
+  }
+  ponHora() { const d = new Date; this.e.hora(d.getHours(), d.getMinutes(), d.getSeconds()); }
+  mete(b) { new Uint8Array(this.e.memory.buffer).set(b, this.buzon); }
+  linea(s) { const b = escribe.encode(s).subarray(0, 1000); this.mete(b); this.e.linea(b.length); }
+  // Texto en streaming: el motor tiene una cola pequeña, como en la placa, y se le va dando.
+  dicta(s) {
+    const b = escribe.encode(s), a = new Uint8Array(this.pendiente.length + b.length);
+    a.set(this.pendiente); a.set(b, this.pendiente.length);
+    this.pendiente = a;
+  }
+  avanza(n) {
+    while (this.pendiente.length) {
+      const b = this.pendiente.subarray(0, 1024);
+      this.mete(b);
+      const k = this.e.encola(b.length);
+      this.pendiente = this.pendiente.slice(k);
+      if (k < b.length) break;
+    }
+    this.e.paso(n);
+  }
+  olvida() { this.pendiente = new Uint8Array(0); this.e.vacia(); }
+  texto(p) {
+    if (!p) return '';
+    const u = new Uint8Array(this.e.memory.buffer);
+    return lee.decode(u.subarray(p, u.indexOf(0, p)));
+  }
+  *eventos() { for (let k; (k = this.e.evento());) yield [k, this.texto(this.e.texto())]; }
+  signos() {
+    const s = new Float32Array(this.e.memory.buffer, this.e.signos(), N_ELEM + N_ESP + 8), k = N_ELEM + N_ESP;
+    const lista = (a, n) => Array.from({length: n}, (_, i) => [this.texto(this.e.nombre(a + i)), s[a + i]]).filter(x => x[0]);
+    return {materias: lista(1, N_ELEM - 1), seres: lista(N_ELEM, N_ESP), cambio: s[k], calor: s[k + 2], vivos: s[k + 3], quieto: s[k + 4], tiempo: s[k + 5]};
+  }
+  pinta(ctx) {
+    ctx.putImageData(new ImageData(new Uint8ClampedArray(this.e.memory.buffer, this.e.pinta(), this.w * this.h * 4), this.w, this.h), 0, 0);
+  }
+}
+
+// ------------------------------------------------------------------ estado de la página
+let mundo, talla = '320x240', giro = 0, escala = 1, pausado = false, turno = 0;
+let leyes = [];            // [{t: texto, piden: bool}]
+let errores = [], hechos = [], toques = [];
+let ia = null, pidiendo = null, ultimaVez = 0, nombre = '', cual = 0;
+const mios = (() => { try { return JSON.parse(localStorage.getItem('demiurgo.mios')) || []; } catch { return []; } })();
+const lienzo = $('pantalla'), ctx = lienzo.getContext('2d'), halo = $('halo').getContext('2d');
+
+// ------------------------------------------------------------------ las leyes
+function apunta(t, piden) {
+  if (/^\s*(UNIVERSO|MUNDO|ESCENA)\b/i.test(t)) leyes = leyes.filter(l => l.piden).slice(-1);
+  leyes.push({t, piden: !!piden});
+  muestraLeyes(true);
+}
+function muestraLeyes(nueva) {
+  const ol = $('leyes'), abajo = ol.scrollHeight - ol.scrollTop - ol.clientHeight < 40;
+  ol.replaceChildren(...leyes.map((l, i) => {
+    const li = document.createElement('li');
+    if (l.piden) { li.className = 'piden'; li.textContent = l.t; return li; }
+    const [, orden, resto] = l.t.match(/^(\s*\S*)(.*)$/s), b = document.createElement('b');
+    b.textContent = orden;
+    li.append(b, resto);
+    if (nueva && i === leyes.length - 1) li.className = 'nueva';
+    return li;
+  }));
+  if (nueva && (abajo || leyes.length < 4)) ol.scrollTop = ol.scrollHeight;
+}
+const codigo = () => leyes.map(l => l.t).join('\n');
+
+// Un universo entero, venga de la memoria, del editor o de un reinicio.
+function carga(texto, deQuien) {
+  ++turno;
+  pidiendo?.abort();
+  mundo.olvida();
+  leyes = [];
+  errores = []; hechos = []; toques = [];
+  eligeMateria(null);
+  for (const l of texto.split('\n')) if (l.trim()) leyes.push({t: l.trimEnd(), piden: /^\s*#/.test(l)});
+  muestraLeyes();
+  $('leyes').scrollTop = 0;
+  mundo.dicta((/^\s*(UNIVERSO|MUNDO|ESCENA)\b/im.test(texto) ? '' : 'UNIVERSO "Sin nombre"\n') + texto + '\n');
+  quejas();
+  if (deQuien !== undefined) cual = deQuien;
+  if (pausado) alternaPausa();
+}
+
+// ------------------------------------------------------------------ el tiempo
+let antes = 0, resto = 0, cuadros = 0, segundo = 0, minuto = 0;
+function cuadro(ahora) {
+  requestAnimationFrame(cuadro);
+  const dt = Math.min((ahora - antes) / 1000, 0.2);
+  antes = ahora;
+  if (!mundo || pausado) return;
+  resto += dt * TPS;
+  const n = Math.min(Math.floor(resto), 5);
+  if (!n) return;
+  resto = Math.min(resto - n, 2);
+  mundo.avanza(n);
+  atiende();
+  mundo.pinta(ctx);
+  if (!(cuadros++ % 5)) halo.drawImage(lienzo, 0, 0, 32, 24);
+  if (ahora - segundo > 1000) segundo = ahora, cadaSegundo(ahora);
+}
+function cadaSegundo(ahora) {
+  if (ahora - minuto > 60000) minuto = ahora, mundo.ponHora();
+  lectura();
+  // Si nadie habla con él, el universo improvisa. Es el mismo instinto que lleva la placa.
+  if ($('instinto').checked && !pidiendo && ahora - ultimaVez > 45000 && mundo.e.improvisa(240)) siguiente();
+}
+function atiende() {
+  for (const [k, t] of mundo.eventos()) {
+    if (k === 1) { if (errores.length < 12 && !errores.includes(t)) errores.push(t), quejas(); }
+    else if (k === 2) {
+      const [resp, preg] = t.split('|');
+      hechos.push(`A «${preg}» ha respondido «${resp}».`);
+      if (ia) pide('');
+    }
+    else if (k === 4) nombre = t, lectura();
+    else if (k === 5) { $('narra').textContent = t; if ($('voz').checked) voz?.speak(t).catch(() => {}); }
+  }
+}
+const reloj = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+let bajoDedo = null;
+function lectura() {
+  $('nombre').textContent = nombre || 'Sin nombre';
+  const s = mundo.signos();
+  let t = `${reloj(s.tiempo)}, ${Math.round(s.calor)} °C`;
+  if (s.vivos) t += `, ${s.vivos} ${s.vivos === 1 ? 'criatura' : 'criaturas'}`;
+  if (bajoDedo) {
+    const [x, y] = bajoDedo, id = mundo.e.atomo(x, y), q = mundo.texto(mundo.e.nombre(id));
+    t = `${id ? q : 'vacío'} a ${Math.round(mundo.e.grados(x, y))} °C`;
+  }
+  $('pulso').textContent = t;
+}
+
+// ------------------------------------------------------------------ el dedo y la placa
+function donde(ev) {
+  const r = lienzo.getBoundingClientRect(), dx = ev.clientX - r.left - r.width / 2, dy = ev.clientY - r.top - r.height / 2;
+  const c = Math.cos(giro), s = Math.sin(giro), k = mundo.w / (lienzo.offsetWidth * escala);
+  const x = Math.floor((dx * c + dy * s) * k + mundo.w / 2), y = Math.floor((dy * c - dx * s) * k + mundo.h / 2);
+  return [Math.max(0, Math.min(mundo.w - 1, x)), Math.max(0, Math.min(mundo.h - 1, y))];
+}
+let tocando = false;
+lienzo.addEventListener('pointerdown', ev => {
+  if (!mundo || ev.button) return;
+  ev.preventDefault();
+  lienzo.setPointerCapture(ev.pointerId);
+  tocando = true;
+  const [x, y] = donde(ev);
+  bajoDedo = [x, y];
+  toques.push([Math.round(x * 100 / mundo.w), Math.round(y * 100 / mundo.h)]);
+  mundo.e.toque(x, y, 1);
+});
+lienzo.addEventListener('pointermove', ev => {
+  if (!mundo) return;
+  bajoDedo = donde(ev);
+  if (tocando) mundo.e.toque(...bajoDedo, 1);
+  if (!(turnoMira = !turnoMira)) lectura();
+});
+let turnoMira = false;
+for (const e of ['pointerup', 'pointercancel']) lienzo.addEventListener(e, ev => {
+  if (tocando) mundo.e.toque(...donde(ev), 0);
+  tocando = false;
+});
+lienzo.addEventListener('pointerleave', () => { bajoDedo = null; if (mundo) lectura(); });
+
+// La pantalla ocupa lo que haya; si sus píxeles son grandes, que sean todos iguales.
+function encaja() {
+  if (!mundo) return;
+  const dpr = devicePixelRatio || 1, borde = 2 * parseFloat(getComputedStyle($('modulo')).paddingLeft);
+  const ancho = $('mesa').clientWidth - borde - 12, alto = Math.max(280, Math.min(innerHeight * 0.74, ancho * 0.8));
+  let k = Math.min(ancho / mundo.w, alto / mundo.h) * dpr;
+  if (k > 1.5 && dpr < 2) k = Math.floor(k);
+  lienzo.style.width = mundo.w * k / dpr + 'px';
+  const W = mundo.w * k / dpr + borde, H = mundo.h * k / dpr + borde, c = Math.abs(Math.cos(giro)), s = Math.abs(Math.sin(giro));
+  escala = Math.min(1, (ancho + borde) / (W * c + H * s), H * 1.12 / (W * s + H * c));
+  $('modulo').style.transform = $('halo').style.transform = giro ? `rotate(${giro}rad) scale(${escala})` : '';
+  $('halo').style.width = W * 1.1 + 'px';
+  $('halo').style.height = H * 1.1 + 'px';
+  $('hueco').style.height = Math.max(H, (W * s + H * c) * escala) + 'px';
+}
+new ResizeObserver(encaja).observe($('mesa'));
+addEventListener('resize', encaja);
+$('inclina').addEventListener('input', () => {
+  let g = +$('inclina').value;
+  if (Math.abs(g) < 6) g = 0;
+  giro = g * Math.PI / 180;
+  encaja();
+  mundo?.e.inclina(Math.sin(giro), Math.cos(giro));
+});
+$('inclina').addEventListener('dblclick', () => { $('inclina').value = 0; $('inclina').dispatchEvent(new Event('input')); });
+
+async function ponTalla(t) {
+  talla = t;
+  const [w, h] = t.split('x').map(v => parseInt(v));
+  const m = await Mundo.nuevo(w, h, 400);
+  m.e.inclina(Math.sin(giro), Math.cos(giro));
+  lienzo.width = w; lienzo.height = h;
+  for (const x of ['modulo', 'halo']) $(x).classList.toggle('redonda', t.endsWith('r'));
+  mundo = m;
+  encaja();
+}
+$('talla').addEventListener('change', async () => { const c = codigo(); await ponTalla($('talla').value); carga(c); });
+
+const DIBUJO = {
+  pausa: 'M5 3h5v18H5zM14 3h5v18h-5z', sigue: 'M6 3l14 9-14 9z',
+};
+function alternaPausa() {
+  pausado = !pausado;
+  $('pausa').querySelector('path').setAttribute('d', pausado ? DIBUJO.sigue : DIBUJO.pausa);
+  $('pausa').querySelector('span').textContent = pausado ? 'Seguir' : 'Pausa';
+}
+const siguiente = () => { cual = (cual + 1) % D.universos.length; carga(D.universos[cual].codigo); };
+alClic('pausa', alternaPausa);
+alClic('renace', () => carga(codigo()));
+alClic('otro', siguiente);
+
+// ------------------------------------------------------------------ materias para el dedo
+const VERTIBLES = ['arena', 'agua', 'lava', 'fuego', 'hielo', 'semilla', 'tierra', 'polvora', 'aceite', 'acido', 'neurona', 'chispa', 'confeti', 'miel', 'oro'];
+const GESTOS = {
+  empuja: 'M2 10h11V5l9 7-9 7v-5H2z', atrae: 'M4 3h5v9a3 3 0 0 0 6 0V3h5v9a8 8 0 0 1-16 0z',
+  explota: 'M12 0l2.500 7 6-3.500-3 6L24 12l-6.500 2.500 3 6-6-3L12 24l-2.500-6.500-6 3 3-6L0 12l6.500-2.500-3-6 6 3.500z', borra: 'M8 3h13v18H8l-7-9zm2.500 5.500l3 3.500-3 3.500 1.500 1.500 3-3.500 3 3.500 1.500-1.500-3-3.500 3-3.500L18 7l-3 3.500L12 7z',
+};
+const TILDES = {polvora: 'pólvora', acido: 'ácido'};
+function eligeMateria(b) {
+  for (const o of $('materias').children) o.setAttribute('aria-pressed', o === (b || $('materias').firstChild));
+}
+function ponMaterias() {
+  const boton = (texto, orden, dibujo) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'materia'; b.dataset.orden = orden;
+    b.append(dibujo, texto);
+    b.onclick = () => {
+      eligeMateria(b);
+      if (orden) mundo.linea('DEDO ' + orden);
+      else mundo.linea(leyes.findLast(l => /^\s*DEDO\b/i.test(l.t))?.t.split(';')[0] || 'DEDO mueve');
+    };
+    return b;
+  };
+  const icono = d => {
+    const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path');
+    s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', d); s.append(p);
+    return s;
+  };
+  const tela = () => Object.assign(document.createElement('canvas'), {width: 58, height: 44});
+  $('materias').append(boton('lo de aquí', '', icono('M9 1a2.500 2.500 0 0 1 2.500 2.500V10l7.500 1.500a2.500 2.500 0 0 1 2 2.900L20 21a3 3 0 0 1-3 2h-6a4 4 0 0 1-3-1.300L2.500 15.500a2 2 0 0 1 2.900-2.800L6.500 14V3.500A2.500 2.500 0 0 1 9 1z')),
+    ...Object.entries(GESTOS).map(([g, d]) => boton(g, g, icono(d))),
+    ...VERTIBLES.map(m => boton(TILDES[m] || m, m, tela())));
+  eligeMateria(null);
+}
+
+// ------------------------------------------------------------------ la memoria
+function ponGaleria() {
+  const ficha = (u, i, mio) => {
+    const caja = document.createElement('div'), b = document.createElement('button'), c = document.createElement('canvas');
+    caja.className = 'mundo'; c.width = 160; c.height = 120; c.codigo = u.codigo;
+    b.type = 'button';
+    b.append(c, u.nombre);
+    b.onclick = () => { carga(u.codigo, mio ? undefined : i); scrollTo({top: 0, behavior: 'smooth'}); };
+    caja.append(b);
+    if (mio) {
+      const q = document.createElement('button');
+      q.type = 'button'; q.className = 'quita'; q.setAttribute('aria-label', `Olvidar ${u.nombre}`);
+      q.innerHTML = '<svg viewBox="0 0 24 24"><path d="M3 3l18 18M21 3L3 21"/></svg>';
+      q.onclick = () => { mios.splice(i, 1); recuerda(); ponGaleria(); };
+      caja.append(q);
+    }
+    return caja;
+  };
+  $('galeria').replaceChildren(...mios.map((u, i) => ficha(u, i, true)), ...D.universos.map((u, i) => ficha(u, i)));
+  retrata();
+}
+const recuerda = () => { try { localStorage.setItem('demiurgo.mios', JSON.stringify(mios)); } catch {} };
+alClic('guarda', () => {
+  mios.unshift({nombre: nombre || 'Sin nombre', codigo: codigo()});
+  recuerda();
+  ponGaleria();
+  avisa($('guarda'), 'Guardado');
+});
+// Cada miniatura es un universo de verdad: nace, vive unos segundos y se queda quieto.
+let retratando = 0;
+const retratos = new Map;
+async function retrata() {
+  const yo = ++retratando, m = await Mundo.nuevo(160, 120, 160), muestra = await Mundo.nuevo(58, 44, 8);
+  for (const b of $('materias').querySelectorAll('.materia')) {
+    const c = b.querySelector('canvas'), q = b.dataset.orden;
+    if (!c || c.hecho) continue;
+    muestra.linea('UNIVERSO "m"');
+    muestra.linea('QUITA textos');
+    muestra.linea(`PINTA ${q} todo`);
+    if (q === 'neurona') muestra.linea('EXCITA 20 30 30');
+    muestra.e.paso(q === 'fuego' || q === 'chispa' ? 3 : 9);
+    muestra.pinta(c.getContext('2d'));
+    c.hecho = true;
+  }
+  for (const c of $('galeria').querySelectorAll('canvas')) {
+    if (yo !== retratando) return;
+    let foto = retratos.get(c.codigo);
+    if (!foto) {
+      m.linea('UNIVERSO "m"');
+      for (const l of c.codigo.split('\n')) m.linea(l);
+      for (let k = 0; k < 15; k++) { m.e.paso(16); if (k % 4 === 3) await espera(0); }
+      m.linea('QUITA textos');
+      foto = Object.assign(document.createElement('canvas'), {width: 160, height: 120});
+      m.pinta(foto.getContext('2d'));
+      retratos.set(c.codigo, foto);
+    }
+    c.getContext('2d').drawImage(foto, 0, 0);
+    await espera(0);
+  }
+}
+
+// ------------------------------------------------------------------ editar, copiar, foto
+function avisa(b, t) {
+  const antes = b.dataset.texto ??= b.textContent;
+  b.textContent = t;
+  setTimeout(() => { b.textContent = antes; }, 1600);
+}
+function modoEditor(si) {
+  $('editor').hidden = $('cancela').hidden = !si;
+  $('leyes').hidden = si;
+  $('edita').textContent = si ? 'Que se cumplan' : 'Editar';
+  if (si) $('editor').value = codigo(), $('editor').focus();
+}
+alClic('edita', () => {
+  const si = $('editor').hidden;
+  if (!si) carga($('editor').value);
+  modoEditor(si);
+});
+alClic('cancela', () => modoEditor(false));
+alClic('copia', async () => {
+  try { await navigator.clipboard.writeText($('editor').hidden ? codigo() : $('editor').value); avisa($('copia'), 'Copiado'); }
+  catch { avisa($('copia'), 'No se pudo'); }
+});
+let descargas = null;
+alClic('foto', async () => {
+  const k = Math.max(1, Math.round(960 / mundo.w)), c = Object.assign(document.createElement('canvas'), {width: mundo.w * k, height: mundo.h * k}), g = c.getContext('2d');
+  g.imageSmoothingEnabled = false;
+  g.drawImage(lienzo, 0, 0, c.width, c.height);
+  const data = await new Promise(r => c.toBlob(r, 'image/png')), filename = (nombre || 'universo').replace(/[^\p{L}\p{N} _-]/gu, '') + '.png';
+  if (descargas) descargas.save({filename, data}).catch(() => {});
+  else Object.assign(document.createElement('a'), {href: URL.createObjectURL(data), download: filename}).click();
+});
+function quejas() {
+  const q = $('quejas');
+  q.hidden = !errores.length;
+  if (!errores.length) return;
+  q.textContent = 'No se entendió: ' + errores.slice(-3).join('; ') + '. ';
+  if (ia && !pidiendo) {
+    const b = Object.assign(document.createElement('button'), {className: 'sueto', type: 'button', textContent: 'Que lo corrija la IA'});
+    b.onclick = () => pide('Corrige lo que no se entendió.');
+    q.append(b);
+  }
+}
+
+// ------------------------------------------------------------------ la IA
+// Dos cerebros posibles: Claude a través de esta misma página, o el servidor de cerebro/.
+async function buscaIA() {
+  if (window.claude?.use) {
+    const sample = await window.claude.use('sample');
+    if (!sample) return null;
+    let conFotos = false;
+    try { conFotos = !!(await sample.limits()).images; } catch {}
+    return {
+      conFotos,
+      async pide(mensaje, foto, alTexto, signal) {
+        const entrada = `${D.persona}\n\n${D.guia}\n\n# Ahora mismo\n\n${mensaje}\n\nResponde solo con órdenes de Génesis, una por línea.`;
+        const r = await sample(entrada, {signal, cache: false, onText: ({text}) => alTexto(text), ...(foto ? {images: [foto]} : {})});
+        alTexto(r.text);
+      },
+    };
+  }
+  if (!location.protocol.startsWith('http')) return null;
+  try {
+    const r = await fetch('api/estado');
+    if (!r.ok || !(await r.json()).listo) return null;
+  } catch { return null; }
+  return {
+    conFotos: true,
+    async pide(mensaje, foto, alTexto, signal) {
+      const imagen = foto && await new Promise(r => { const l = new FileReader; l.onload = () => r(l.result.split(',')[1]); l.readAsDataURL(foto); });
+      const r = await fetch('api/dicta', {method: 'POST', signal, headers: {'content-type': 'application/json'}, body: JSON.stringify({mensaje, imagen})});
+      if (!r.ok) throw Object.assign(new Error(await r.text()), {code: r.status === 429 ? 'rate_limited' : 'servidor'});
+      let t = '';
+      const lector = r.body.pipeThrough(new TextDecoderStream()).getReader();
+      for (let q; !(q = await lector.read()).done;) alTexto(t += q.value);
+    },
+  };
+}
+const decimal = v => v < 1 ? v.toFixed(2) : Math.round(v);
+function estado() {
+  const s = mundo.signos(), d = new Date;
+  const redonda = talla.endsWith('r') ? ' redonda (las esquinas no se ven)' : '';
+  const l = [`PANTALLA ${mundo.w}x${mundo.h}${redonda}. Son las ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}.`,
+    `UNIVERSO "${nombre}", ${Math.round(s.tiempo)} segundos de vida, ${Math.round(s.calor)} °C, cambio ${Math.round(s.cambio)}%${s.quieto > 4 ? `, ${Math.round(s.quieto)} s sin que pase nada` : ''}.`,
+    'MATERIAS ' + (s.materias.filter(m => m[1] > 0.004).map(m => `${m[0]} ${decimal(m[1])}%`).join(', ') || 'ninguna'),
+    'CRIATURAS ' + (s.seres.filter(m => m[1]).map(m => `${m[0]} ${m[1]}`).join(', ') || 'ninguna')];
+  const c = codigo();
+  l.push('LEYES YA ESCRITAS (las líneas con # son lo que ha ido pidiendo la persona)', c.length > 6000 ? c.slice(0, 1500) + '\n…\n' + c.slice(-4400) : c);
+  if (errores.length) l.push('ERRORES', ...errores);
+  if (toques.length) hechos.push(`Ha tocado la pantalla ${toques.length === 1 ? 'una vez' : toques.length + ' veces'}, la última en ${toques.at(-1).join(' ')}.`);
+  if (hechos.length) l.push('LA PERSONA', ...hechos.slice(-6));
+  return l.join('\n');
+}
+function parte(t, vivo, boton) {
+  $('parte').classList.toggle('vivo', !!vivo);
+  $('parteTexto').textContent = t;
+  $('parte').querySelector('button')?.remove();
+  if (boton) $('parte').append(boton);
+}
+async function pide(texto) {
+  if (pidiendo) return pidiendo.abort();
+  ultimaVez = performance.now();
+  if (!ia) { parte('Buscando a la IA…', true); ia = await iaLista; }
+  if (!ia) return sinIA(texto);
+  const control = pidiendo = new AbortController, mio = turno;
+  $('crear').textContent = 'Parar';
+  parte('Pensando… suele tardar entre 5 y 30 segundos.', true);
+  if (pausado) alternaPausa();
+  const mensaje = estado() + (texto ? `\n\nLA PERSONA PIDE\n${texto}` : '\n\nLa persona acaba de responder. Sigue tú.');
+  const foto = ia.conFotos ? await new Promise(r => lienzo.toBlob(r, 'image/png')) : null;
+  if (texto) apunta('# ' + texto.replace(/\s+/g, ' '), true);
+  errores = []; hechos = []; toques = [];
+  quejas();
+  let dado = 0, entero = '', lineas = 0;
+  const alTexto = (t, fin) => {
+    if (mio !== turno) return;  // mientras pensaba, han cargado otro universo
+    entero = t;
+    for (let q; (q = t.indexOf('\n', dado)) >= 0 || (fin && dado < t.length);) {
+      const l = t.slice(dado, q < 0 ? t.length : q).trimEnd();
+      dado = q < 0 ? t.length : q + 1;
+      if (!l.trim() || /^\s*(```|#)/.test(l)) continue;
+      if (!lineas++) parte('Dictando las leyes…', true);
+      apunta(l.trim());
+      mundo.dicta(l + '\n');
+    }
+  };
+  try {
+    await ia.pide(mensaje, foto, alTexto, control.signal);
+    alTexto(entero, true);
+    parte(lineas ? `${lineas} ${lineas === 1 ? 'ley nueva' : 'leyes nuevas'}. Puedes pedir otra cosa.` : 'Ha preferido no tocar nada.');
+  } catch (e) {
+    if (control.signal.aborted) parte('Parado. Lo dictado hasta ahora se cumple.');
+    else if (e?.code === 'rate_limited') parte('La IA necesita un respiro. Prueba en un par de minutos.');
+    else if (e?.code === 'not_granted') { ia = null; iaLista = Promise.resolve(null); parte('Sin permiso para usar la IA. El universo sigue por instinto.'); }
+    else { console.error(e); parte('La IA no ha respondido.', false, Object.assign(document.createElement('button'), {className: 'sueto', type: 'button', textContent: 'Reintentar', onclick: () => pide(texto)})); }
+  }
+  if (pidiendo === control) pidiendo = null;
+  ultimaVez = performance.now();
+  $('crear').textContent = 'Crear';
+  quejas();
+}
+// Sin IA todavía se puede: órdenes escritas a mano, o el universo guardado que más se parezca.
+const llano = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function sinIA(texto) {
+  const palabras = llano(texto).split(/\W+/).filter(p => p.length > 3);
+  let mejor = -1, puntos = 0;
+  D.universos.forEach((u, i) => { const c = llano(u.nombre + ' ' + u.nombre + ' ' + u.id + ' ' + u.codigo), n = palabras.filter(p => c.includes(p.replace(/s$/, ''))).length; if (n > puntos) puntos = n, mejor = i; });
+  if (mejor >= 0) carga(D.universos[mejor].codigo, mejor);
+  parte(mejor >= 0 ? 'Aquí no hay IA conectada: esto es lo más parecido que hay en la memoria.' : 'Aquí no hay IA conectada. Prueba un universo de la memoria o escribe tú las leyes.');
+}
+$('peticion').addEventListener('submit', ev => {
+  ev.preventDefault();
+  const t = $('dicho').value.trim();
+  if (pidiendo) return pidiendo.abort();
+  if (!t) return $('dicho').focus();
+  $('dicho').value = '';
+  if (/^[A-ZÑ]{2,}\s/.test(t) && !/[a-z]{3,} [a-z]{3,} [a-z]{3,} [a-z]{3,}/.test(t)) {  // ya es Génesis
+    apunta(t);
+    mundo.dicta(t + '\n');
+  } else pide(t);
+});
+$('ideas').append(...['Sorpréndeme', 'Que llueva oro', 'Un reloj hecho de hormigas', 'Un juego de dos minutos', 'Hazlo de noche'].map(t => {
+  const b = Object.assign(document.createElement('button'), {className: 'sueto', type: 'button', textContent: t});
+  b.onclick = () => { if (!pidiendo) pide(t === 'Sorpréndeme' ? 'Sorpréndeme con un universo que nadie haya imaginado.' : t); };
+  return b;
+}));
+
+// ------------------------------------------------------------------ lo que ofrece claude.ai
+let voz = null, iaLista = buscaIA().then(x => { ia ??= x; quejas(); return x; }).catch(() => null);
+const usa = async n => { try { return await window.claude?.use?.(n) ?? null; } catch { return null; } };
+usa('tts').then(v => { voz = v; $('vozCaja').hidden = !v; });
+$('voz').addEventListener('change', () => { if (!$('voz').checked) voz?.stop(); });
+if (window.claude?.use) usa('downloads').then(d => { descargas = d; $('foto').hidden = !d; });
+else $('foto').hidden = false;
+usa('dictation').then(d => {
+  if (!d) return;
+  const b = $('micro'), campo = $('dicho');
+  let base = '', oyendo = false;
+  b.hidden = false;
+  const junta = t => { campo.value = (base ? base + ' ' : '') + t; };
+  d.onPartial(({text}) => junta(text));
+  d.onFinal(({text}) => { junta(text); base = campo.value; });
+  d.onState(({state}) => { oyendo = state === 'listening'; b.setAttribute('aria-pressed', oyendo); });
+  b.onclick = async () => {
+    if (oyendo) { await d.stop(); if (campo.value.trim()) $('peticion').requestSubmit(); return; }
+    base = campo.value.trim();
+    d.start().catch(e => { if (e?.code === 'not_granted') b.hidden = true; });
+  };
+});
+
+// ------------------------------------------------------------------ las pistas de la placa
+function trazaPistas() {
+  const svg = $('pistas'), W = document.body.clientWidth, H = document.body.scrollHeight;
+  let s = 7;
+  const azar = n => (s = (s * 16807) % 2147483647) % n;
+  let d = '', vias = '';
+  for (let k = 0; k < H / 95; k++) {
+    // un bus: varias pistas paralelas que doblan a 45 grados
+    const n = 2 + azar(6), sentido = azar(2) ? 1 : -1, p = [[azar(W), azar(H)]];
+    let a = azar(4) * 2;
+    for (let q = 0; q < 3 + azar(3); q++) {
+      const l = 50 + azar(230), [x, y] = p.at(-1);
+      p.push([x + Math.cos(a * Math.PI / 4) * l, y + Math.sin(a * Math.PI / 4) * l]);
+      a += q % 2 ? -sentido : sentido;
+    }
+    for (let i = 0; i < n; i++) {
+      const o = (i - n / 2) * 13, pts = p.map((_, j) => {
+        const u = (a, b) => { const x = p[b][0] - p[a][0], y = p[b][1] - p[a][1], l = Math.hypot(x, y); return [-y / l, x / l]; };
+        const n1 = u(Math.max(j - 1, 0), Math.max(j, 1)), n2 = u(Math.min(j, p.length - 2), Math.min(j + 1, p.length - 1));
+        const m = o / (1 + n1[0] * n2[0] + n1[1] * n2[1]);
+        return [p[j][0] + (n1[0] + n2[0]) * m, p[j][1] + (n1[1] + n2[1]) * m];
+      });
+      d += 'M' + pts.map(q => q.map(v => v.toFixed(1)).join(' ')).join('L');
+      for (const q of [pts[0], pts.at(-1)]) vias += `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="5"/>`;
+    }
+  }
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = `<path d="${d}"/>${vias}`;
+}
+let anchoPistas = 0;
+const mide = new ResizeObserver(() => { const w = document.body.clientWidth + document.body.scrollHeight; if (Math.abs(w - anchoPistas) > 40) anchoPistas = w, trazaPistas(); });
+mide.observe(document.body);
+
+// ------------------------------------------------------------------ encender
+async function enciende(guardado) {
+  if (guardado.talla) $('talla').value = guardado.talla;
+  ponMaterias();
+  await ponTalla(guardado.talla || talla);
+  carga(guardado.leyes || D.universos[0].codigo, guardado.cual || 0);
+  requestAnimationFrame(cuadro);
+  await espera(400);
+  ponGaleria();
+}
+window.claude?.hot?.snapshot?.(() => ({talla, leyes: codigo(), cual, dicho: $('dicho').value}));
+const arranca = d => { d ||= {}; $('dicho').value = d.dicho || ''; return enciende(d); };
+if (window.claude?.hot?.ready) window.claude.hot.ready(arranca); else arranca(window.claude?.hot?.data);
+}
+</script>
+</body>
+</html>

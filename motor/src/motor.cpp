@@ -90,7 +90,12 @@ void Motor::toque(int x, int y, bool pulsado) {
         const int alto_ = mayor(22, h / 8), y1 = h - 6, y0 = y1 - alto_;
         if (y >= y0 - 6) {
           int k = entre(x * nOpcion / w, 0, nOpcion - 1);
-          emite(E_RESPUESTA, opcion[k]);
+          char b[sizeof(Evento::texto)];  // "opción|pregunta"
+          copiaTexto(b, opcion[k], sizeof b);
+          int n = largo(b);
+          b[n++] = '|';
+          copiaTexto(b + n, pregunta, (int)sizeof b - n);
+          emite(E_RESPUESTA, b);
           nOpcion = 0;
           pregunta[0] = 0;
           preguntaT = 0;

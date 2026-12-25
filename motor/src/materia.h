@@ -35,6 +35,7 @@ static const Naturaleza MATERIAS[] = {
     {"oro", "polvo d=95 c=#b87a10,#ffe27a brilla=5 resbala=70"},
     {"cristal", "solido c=#4fc4d9,#d9fbff brilla=6"},
     {"ladrillo", "solido c=#7a3324,#b05338"},
+    {"marmol", "solido c=#cfcbc2,#fbf9f4"},
     {"sal", "polvo d=70 c=#dcdce4,#ffffff resbala=75"},
     {"ceniza", "polvo d=18 cae=1 espesa=25 resbala=45 c=#4a4748,#8b8686"},
     // --- fuego

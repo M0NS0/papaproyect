@@ -141,7 +141,7 @@ struct Regla {
 enum TipoEvento : u8 { E_NADA, E_ERROR, E_RESPUESTA, E_TOQUE, E_UNIVERSO, E_NARRA };
 struct Evento {
   TipoEvento tipo;
-  char texto[96];
+  char texto[160];  // E_RESPUESTA: "opción|pregunta". E_TOQUE: "x y" en %
 };
 
 struct Signos {        // constantes vitales: lo que "siente" la IA
@@ -189,6 +189,7 @@ class Motor {
   // --- persona
   void toque(int x, int y, bool pulsado);
   void ponHora(int h, int m, int s);
+  void inclina(float gx, float gy);    // acelerómetro: hacia dónde cae de verdad (0,1 = placa de pie)
 
   // --- pantalla: rellena `filas` filas desde y0 en RGB565 (invertir = bytes cambiados, para SPI)
   void pintar(int y0, int filas, u16* destino, bool invertir);
@@ -200,6 +201,7 @@ class Motor {
   const char* nombreElem(int i) const { return elem[i].usado ? elem[i].nombre : nullptr; }
   const char* nombreEsp(int i) const { return esp[i].usada ? esp[i].nombre : nullptr; }
   void colorElem(int i, u8* rgb) const;
+  Tipo tipoElem(int i) const { return elem[i].tipo; }
   int ancho() const { return w; }
   int alto() const { return h; }
   float tiempo() const { return t; }
@@ -214,6 +216,10 @@ class Motor {
   int buscaElem(const char* nombre, int n) const;
   int buscaEsp(const char* nombre, int n) const;
   float temperaturaEn(int x, int y) const { return T[bloque(x, y)]; }
+  bool cumple(const char* formula);         // ¿se cumple? (falso si nombra algo que aquí no existe)
+  bool caeAbajo() const { return modoG == G_UNIFORME && gDicho == 64; }
+  bool conFuerza() const { return hayFuerza; }
+  bool preguntando() const { return nOpcion > 0; }
 
  private:
   // ---- geometría
@@ -268,6 +274,7 @@ class Motor {
   // ---- ambiente
   ModoGravedad modoG = G_UNIFORME;
   float gAngulo = 64, gFuerza = 1, gcx = 0, gcy = 0;
+  float gDicho = 64, gGiro = 0;             // lo que manda el universo y lo que gira la placa
   u8 gLenta = 0, gExtra = 0;                // gravedad débil: a veces no cae; fuerte: cae más lejos
   ModoBorde borde = CERRADO;
   float ambiente = 1, ambienteMeta = 1;

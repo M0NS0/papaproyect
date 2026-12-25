@@ -788,26 +788,39 @@ struct Interprete {
     Trozo *a = suelto(), *b = mira();
     if (!a) return aviso("falta el elemento");
     if (a->texto) return aviso("primero el elemento, luego la forma");
-    if (b && !b->texto && cual(b->s, b->n, FORMAS_) < 0 && cual(a->s, a->n, FORMAS_) >= 0 && m.buscaElem(a->s, a->n) < 0) {
+    auto cifra = [](const Trozo* q) { return !q->texto && q->n && (esCifra(*q->s) || *q->s == '-' || *q->s == '('); };
+    if (b && !b->texto && !cifra(b) && cual(b->s, b->n, FORMAS_) < 0 && cual(a->s, a->n, FORMAS_) >= 0 && m.buscaElem(a->s, a->n) < 0) {
       Trozo z = *a;  // PINTA circulo agua -> PINTA agua circulo
       *a = *b;
       *b = z;
       a->usado = true;
       b->usado = false;
     }
-    const int id = elem(a->s, a->n);
-    if (id < 0) return;
-    if (m.elem[id].provisional && id) aviso("elemento sin definir; usa ELEMENTO", a->s, a->n);
+    b = mira();
+    int id, f = cual(a->s, a->n, FORMAS_);
+    if (f >= 7 && f != 12 && m.buscaElem(a->s, a->n) < 0 && (!b || cifra(b) || (f == 11 && b->texto))) {
+      // PINTA arbol 20 40: la forma sola ya dice de qué está hecha
+      static const char* const DE[] = {"tierra", "roca", "piedra", "agua", "oro", "", "hierba", "madera"};
+      const char* q = a->s[0] == 'd' ? "arena" : a->s[0] == 'm' && a->s[1] == 'o' ? "piedra" : DE[f - 7];  // dunas, montañas
+      id = elem(q, largo(q));
+      if (id < 0) return;
+      if (f == 11) b = suelto();
+    } else {
+      id = elem(a->s, a->n);
+      if (id < 0) return;
+      if (m.elem[id].provisional && id) aviso("elemento sin definir; usa ELEMENTO", a->s, a->n);
+      b = suelto();
+      f = b ? cual(b->s, b->n, FORMAS_) : 0;
+      if (b && b->texto) f = 11;  // PINTA oro "HOLA" 50 50 30
+      if (f < 0) {
+        if (!cifra(b)) return aviso("no conozco la forma", b->s, b->n);
+        f = 1;
+        b->usado = false;
+      }
+    }
     Obra& o = m.pideObra();
     o.que = (u8)id;
     o.f.n = 0;
-    b = suelto();
-    int f = b ? cual(b->s, b->n, FORMAS_) : 0;
-    if (b && b->texto) f = 11;  // PINTA oro "HOLA" 50 50 30
-    if (f < 0) {
-      if (b->n && (esCifra(*b->s) || *b->s == '-' || *b->s == '(')) f = 1, b->usado = false;
-      else return aviso("no conozco la forma", b->s, b->n);
-    }
     float* p = o.p;
     o.x0 = 0;
     o.x1 = (i16)(m.w - 1);
@@ -1283,10 +1296,10 @@ struct Interprete {
     const int k = cual(q->s, q->n, "abajo/normal/si,arriba,izquierda,derecha,centro/planeta,fuera/afuera,cero/no/nada/ninguna");
     static const float ANG[] = {64, 192, 128, 0};
     m.modoG = G_UNIFORME;
-    if (k >= 0 && k < 4) m.gAngulo = ANG[k];
+    if (k >= 0 && k < 4) m.gDicho = ANG[k];
     else if (k == 4 || k == 5) m.modoG = k == 4 ? G_CENTRO : G_FUERA;
     else if (k == 6) m.modoG = G_CERO;
-    else m.gAngulo = valor(q->s, q->n, 90) * (256.0f / 360.0f);  // grados: 0 = derecha, 90 = abajo
+    else m.gDicho = valor(q->s, q->n, 90) * (256.0f / 360.0f);  // grados: 0 = derecha, 90 = abajo
     m.gcx = X(numClave("x", 50));
     m.gcy = Y(numClave("y", 50));
     m.gFuerza = entre(num("fuerza", 1), 0.0f, 3.0f);
@@ -1764,7 +1777,7 @@ void Motor::borraTodo() {
   elem[0].tipo = GAS;
   elem[0].dens = (u8)AIRE_DENS;
   modoG = G_UNIFORME;
-  gAngulo = 64;
+  gDicho = 64;
   gFuerza = 1;
   gcx = w * 0.5f;
   gcy = h * 0.5f;
@@ -1837,6 +1850,10 @@ Entorno Motor::entorno() const {
   e.poblacion = sig.pct;
   e.azar = const_cast<Azar*>(&azar);
   return e;
+}
+bool Motor::cumple(const char* f) {
+  Expresion e;
+  return e.compila(f, largo(f), Interprete::nombres, this) && e.evalua(entorno()) != 0;
 }
 void Motor::entornoEn(Entorno& e, float px, float py) const {
   const float k = 2.0f / menor(w, h), x = (px - w * 0.5f) * k, y = (py - h * 0.5f) * k;

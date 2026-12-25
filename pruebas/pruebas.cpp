@@ -1,5 +1,7 @@
 // Pruebas del motor sin pantalla ni placa.
-//   pruebas fisica | genesis | tolera | bombardeo <semilla> <segundos> [universos...]
+//   pruebas todo | fisica | genesis | tolera | vivo [parte partes]
+//   pruebas universos <ficheros...>
+//   pruebas bombardeo <semilla> <segundos> [universos...]
 // Se compilan con detectores de memoria y de comportamiento indefinido (pruebas/correr.sh).
 #include <chrono>
 #include <cmath>
@@ -9,7 +11,7 @@
 #include <functional>
 #include <string>
 #include <vector>
-#include "../motor/src/motor.h"
+#include "../motor/src/instinto.h"
 using namespace demiurgo;
 
 static int hechas = 0, fallos = 0;
@@ -589,6 +591,106 @@ static std::vector<Caso> GENESIS = {
      }},
 };
 
+// ================================================================ instinto y ejemplos
+static std::vector<Caso> VIVO = {
+    {"inclinar la placa inclina la gravedad", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nPINTA arena rect 30 30 70 70").pasa(4);
+       VER(w.mediaEn("arena", false) > 75, N(w.mediaEn("arena", false)));
+       w.m->inclina(1, 0.02f);  // tumbada sobre el lado derecho
+       w.pasa(6);
+       VER(w.mediaEn("arena", true) > 75, N(w.mediaEn("arena", true)));
+       w.m->inclina(0.05f, 0.1f);  // plana en la mesa: se queda como estaba
+       w.pasa(2);
+       VER(w.mediaEn("arena", true) > 75, N(w.mediaEn("arena", true)));
+       w.m->inclina(0, 1);
+       w.pasa(6);
+       VER(w.mediaEn("arena", false) > 75, N(w.mediaEn("arena", false)));
+       w.di("GRAVEDAD arriba").pasa(6);  // lo que manda el universo se suma a la inclinación
+       VER(w.mediaEn("arena", false) < 25, N(w.mediaEn("arena", false)));
+       sinErrores(w);
+     }},
+    {"todos los impulsos del instinto se entienden", [] {
+       const char* RICO = "UNIVERSO \"a\"\nPINTA tierra rect 0 90 50 100\nPINTA arena rect 50 90 70 100\nPINTA agua rect 70 60 100 100\nPINTA nieve puntos 40\nPINTA arbol 20 40\n"
+                          "PINTA lava disco 60 85 4\nPINTA neurona disco 60 30 9\nPINTA fuego disco 80 20 3\nPINTA oro disco 40 30 5\nNACE pez 4\nNACE pajaro 4\nNACE luciernaga 4";
+       for (int k = 0; k < Instinto::cuantos(); k++) {
+         Mundo w;
+         w.di(RICO).pasa(1);
+         Instinto::provoca(*w.m, k);
+         w.pasa(5).pinta();
+         comprueba(w.errores.empty(), "impulso", N(k) + (w.errores.empty() ? std::string() : w.errores[0]));
+       }
+     }},
+    {"el instinto actúa solo y pide relevo", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nPINTA agua rect 0 70 100 100\nPINTA arena puntos 300");
+       Instinto i;
+       i.paciencia = 90;
+       int actos = 0, cuando = 0;
+       for (int s = 0; s < 200 && !cuando; s++) {
+         const size_t antes = w.eventos.size();
+         if (i.paso(*w.m)) cuando = s;
+         w.recoge();
+         actos += w.eventos.size() > antes;
+         w.pasa(1);
+       }
+       VER(actos >= 1, N(actos));
+       VER(cuando >= 85 && cuando <= 96, N(cuando));
+       sinErrores(w);
+     }},
+    {"funciones de otros lenguajes", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nPINTA oro formula \"max(abs(x),abs(y),r)<clamp(3,0,0.5)\"\nCUANDO ceil(1.2)==2 y round(2.6)==3 y fract(1.25)<0.3 y hypot(3,4)==5 HAZ DI \"bien\"\nCUANDO atan(1)<0.8 y tanh(9)>0.99 y step(1,2) y min(3,2,1)==1 HAZ PINTA sal disco 5 5 5").pasa(3);
+       VER(w.cuenta("oro") > 2700 && w.cuenta("oro") < 2950, N(w.cuenta("oro")));  // un disco: pi*30² = 2827
+       VER(w.hay("bien") && w.cuenta("sal") > 20, N(w.cuenta("sal")));
+       sinErrores(w);
+     }},
+    {"una forma sola sabe de qué está hecha", [] {
+       const char* C[][2] = {{"PINTA arbol 50 60", "madera"}, {"PINTA dunas 70 10", "arena"}, {"PINTA montañas 60 20", "piedra"}, {"PINTA terreno", "tierra"},
+                             {"PINTA texto \"HOLA\" 50 50 30", "oro"}, {"PINTA cueva 30 10", "roca"}, {"PINTA lluvia 90", "agua"}, {"PINTA rocas 6 6", "piedra"}, {"PINTA arbol x=30 alto=50", "hojas"}};
+       for (auto& c : C) {
+         Mundo w;
+         w.di("UNIVERSO \"a\"").di(c[0]);
+         comprueba(w.errores.empty() && w.cuenta(c[1]) > 30, c[0], N(w.cuenta(c[1])) + (w.errores.empty() ? std::string() : w.errores[0]));
+       }
+     }},
+};
+
+// Cada universo de ejemplo, con dedos encima y en pantallas distintas.
+static int universos(int n, char** f) {
+  int mal = 0;
+  const int TALLAS[][2] = {{160, 120}, {320, 240}, {240, 240}, {135, 240}};
+  for (int k = 0; k < n; k++) {
+    std::string txt;
+    FILE* a = fopen(f[k], "rb");
+    if (!a) return printf("no puedo abrir %s\n", f[k]), 1;
+    char b[512];
+    for (size_t q; (q = fread(b, 1, sizeof b, a)) > 0;) txt.append(b, q);
+    fclose(a);
+    txt += "\n";
+    std::vector<std::string> errores;
+    for (auto& t : TALLAS) {
+      Mundo w(t[0], t[1], 400, 11 + k);
+      size_t dado = 0;
+      const int seg = t[0] == 320 ? 8 : 14;
+      for (int q = 0; q < seg * TPS; q++) {
+        if (dado < txt.size()) dado += w.m->encolar(txt.data() + dado, (int)menor((size_t)48, txt.size() - dado));  // como llega de la IA
+        if (q % 90 > 60) w.m->toque((q * 7) % t[0], (q * 3) % t[1], q % 90 < 85);
+        w.m->tick();
+        w.recoge();
+        if (q % 16 == 0) w.pinta(8);
+      }
+      if (dado < txt.size()) w.errores.push_back("no le ha dado tiempo a leerse entero");
+      errores.insert(errores.end(), w.errores.begin(), w.errores.end());
+    }
+    const char* nombre = strrchr(f[k], '/') ? strrchr(f[k], '/') + 1 : f[k];
+    printf("%s  universo: %s\n", errores.empty() ? "bien " : "MAL  ", nombre);
+    for (auto& e : errores) printf("  FALLA [%s] %s\n", nombre, e.c_str());
+    mal += !errores.empty();
+  }
+  return mal ? 1 : 0;
+}
+
 // ================================================================ escritura descuidada
 static std::vector<Caso> TOLERA = {
     {"mayúsculas, tildes, viñetas y adornos", [] {
@@ -749,10 +851,11 @@ static int bombardeo(u32 semilla, double segundos, int c, char** v) {
 
 int main(int c, char** v) {
   if (c > 3 && !strcmp(v[1], "bombardeo")) return bombardeo((u32)atoi(v[2]), atof(v[3]), c - 4, v + 4);
+  if (c > 2 && !strcmp(v[1], "universos")) return universos(c - 2, v + 2);
   const std::string que = c > 1 ? v[1] : "todo";
   const int parte = c > 2 ? atoi(v[2]) : 0, partes = c > 3 ? atoi(v[3]) : 1;
   int n = 0;
-  for (auto& g : {std::make_pair("fisica", &FISICA), std::make_pair("genesis", &GENESIS), std::make_pair("tolera", &TOLERA)}) {
+  for (auto& g : {std::make_pair("fisica", &FISICA), std::make_pair("genesis", &GENESIS), std::make_pair("tolera", &TOLERA), std::make_pair("vivo", &VIVO)}) {
     if (que != "todo" && que != g.first) continue;
     for (auto& k : *g.second) {
       if (n++ % partes != parte) continue;

@@ -13,12 +13,19 @@ for f in motor/src/*.cpp pruebas/pruebas.cpp; do
   g++ $BANDERAS -c "$f" -o "$o" &
 done
 wait
-g++ $BANDERAS "$D"/{motor,criaturas,campos,expresion,pintor,genesis,pruebas}.o -o "$D/pruebas"
+g++ $BANDERAS "$D"/*.o -o "$D/pruebas"
 
 fallo=0
 lanza() { "$D/pruebas" "$@" > "$D/salida-$1-$2.txt" 2>&1 || echo "$1 $2" >> "$D/fallos.txt"; }
 rm -f "$D"/salida-*.txt "$D/fallos.txt"
 for p in 0 1 2 3; do lanza todo $p 4 & done
+wait
+U=(universos/*.gen)
+for p in 0 1 2 3; do
+  M=()
+  for ((k = p; k < ${#U[@]}; k += 4)); do M+=("${U[k]}"); done
+  ((${#M[@]})) && { "$D/pruebas" universos "${M[@]}" > "$D/salida-universos-$p.txt" 2>&1 || echo "universos $p" >> "$D/fallos.txt"; } &
+done
 wait
 for p in 1 2 3 4; do lanza bombardeo $p "$SEG" universos/*.gen & done
 wait

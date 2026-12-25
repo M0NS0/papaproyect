@@ -5,3 +5,4 @@ node_modules/
 *.wasm.tmp
 cerebro/.env
 cerebro/memoria/
+web/motor.wasm

@@ -10,7 +10,8 @@ enum Op : u8 {
   O_SUMA, O_RESTA, O_MULT, O_DIV, O_MOD, O_POT, O_NEG,
   O_MENOR, O_MAYOR, O_IGUAL, O_Y, O_O,
   O_SEN, O_COS, O_TAN, O_ABS, O_RAIZ, O_EXP, O_LOG, O_PISO, O_SIGNO,
-  O_MIN, O_MAX, O_ATAN2, O_HIPOT, O_RUIDO, O_ENTRE01, O_MEZCLA, O_RND, O_RND2
+  O_MIN, O_MAX, O_ATAN2, O_HIPOT, O_RUIDO, O_ENTRE01, O_MEZCLA, O_RND, O_RND2,
+  O_ENTRE, O_TECHO, O_REDONDO, O_FRAC, O_ONDA, O_TANH
 };
 
 struct Funcion {
@@ -26,7 +27,10 @@ static const Funcion FUNCIONES[] = {
     {"hipot", O_HIPOT, 2},  {"ruido", O_RUIDO, 2}, {"noise", O_RUIDO, 2}, {"mod", O_MOD, 2},
     {"pow", O_POT, 2},      {"potencia", O_POT, 2},{"limita", O_ENTRE01, 1}, {"mezcla", O_MEZCLA, 3},
     {"mix", O_MEZCLA, 3},   {"rnd", O_RND2, 2},    {"azar", O_RND2, 2},   {"rand", O_RND2, 2},
-    {"random", O_RND2, 2},  {"aleatorio", O_RND2, 2},
+    {"random", O_RND2, 2},  {"aleatorio", O_RND2, 2}, {"hypot", O_HIPOT, 2}, {"length", O_HIPOT, 2},
+    {"clamp", O_ENTRE, 3},  {"entre", O_ENTRE, 3}, {"ceil", O_TECHO, 1},  {"round", O_REDONDO, 1},
+    {"redondea", O_REDONDO, 1}, {"fract", O_FRAC, 1}, {"frac", O_FRAC, 1}, {"int", O_PISO, 1},
+    {"lerp", O_MEZCLA, 3},  {"step", O_ONDA, 2},   {"tanh", O_TANH, 1},   {"atan", O_ATAN2, 2},
 };
 
 struct NombreVar {
@@ -150,6 +154,10 @@ struct Compilador {
               emite(O_MULT);
               apila(-1);
             } else {
+              if (f->op == O_ATAN2 && dados == 1) numero(1), dados = 2;            // atan(v)
+              if (f->op == O_ENTRE && dados == 1) numero(0), numero(1), dados = 3;  // clamp(v) = 0..1
+              // min y max admiten los términos que hagan falta: max(a,b,c)
+              for (; (f->op == O_MIN || f->op == O_MAX) && dados > 2; dados--) emite(f->op), apila(-1);
               if (dados != f->args) ok = false;
               emite(f->op);
               apila(1 - f->args);
@@ -371,6 +379,16 @@ float Expresion::evalua(const Entorno& e) const {
       case O_ENTRE01: pila[k] = entre(pila[k], 0.0f, 1.0f); break;
       case O_MEZCLA: k -= 2; pila[k] += (pila[k + 1] - pila[k]) * pila[k + 2]; break;
       case O_RND2: k--; pila[k] += (pila[k + 1] - pila[k]) * e.azar->real(); break;
+      case O_ENTRE: k -= 2; pila[k] = menor(mayor(pila[k], pila[k + 1]), pila[k + 2]); break;
+      case O_TECHO: pila[k] = -suelo(-pila[k]); break;
+      case O_REDONDO: pila[k] = suelo(pila[k] + 0.5f); break;
+      case O_FRAC: pila[k] -= suelo(pila[k]); break;
+      case O_ONDA: k--; pila[k] = pila[k + 1] >= pila[k] ? 1.0f : 0.0f; break;  // step(umbral, v)
+      case O_TANH: {
+        const float q = exponencial(entre(pila[k] * 2, -40.0f, 40.0f));
+        pila[k] = (q - 1) / (q + 1);
+        break;
+      }
       default: return 0;
     }
   }

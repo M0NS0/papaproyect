@@ -8,6 +8,8 @@ constexpr float VUELTA_A_256 = 40.7436654f;  // radianes -> 0..256
 void Motor::calculaGravedad() {
   gLenta = (u8)(gFuerza < 1 ? 250 * (1 - gFuerza) : 0);
   gExtra = (u8)(gFuerza > 1 ? (gFuerza - 1) * 2 + 0.5f : 0);
+  gAngulo = gDicho + gGiro;
+  gAngulo -= suelo(gAngulo * (1.0f / 256)) * 256;
   for (int by = 0; by < nby; by++)
     for (int bx = 0; bx < nbx; bx++) {
       float a = gAngulo;
@@ -20,6 +22,21 @@ void Motor::calculaGravedad() {
       }
       gAng[by * nbx + bx] = (u8)((int)(a + 512.5f) & 255);
     }
+}
+
+// La placa se ha girado: todo el universo cae hacia el nuevo suelo. Tumbada en una
+// mesa no hay un "abajo" claro y se queda con el último.
+void Motor::inclina(float gx, float gy) {
+  const float m2 = gx * gx + gy * gy;
+  if (!(m2 > 0.12f && m2 < 1e6f)) return;
+  float d = arcotan2(gy, gx) * VUELTA_A_256 - 64;
+  if (d < -128) d += 256;
+  if (absf(d) < 5) d = 0;  // casi de pie: de pie del todo
+  float dif = absf(d - gGiro);
+  if (dif > 128) dif = 256 - dif;
+  if (dif < 1.5f && !(d == 0 && gGiro != 0)) return;
+  gGiro = d;
+  calculaGravedad();
 }
 
 // ---------------------------------------------------------------- aire
