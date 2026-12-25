@@ -678,6 +678,22 @@ static std::vector<Caso> VIVO = {
        VER(cuando >= 85 && cuando <= 96, N(cuando));
        sinErrores(w);
      }},
+    {"el instinto no se atropella ni interrumpe", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nPINTA roca rect 0 50 100 100").pasa(8);  // aquí no se mueve nada
+       Instinto i;
+       auto actos = [&](int segundos) {  // la placa le pregunta a cada paso, no una vez por segundo
+         const int antes = i.actos;
+         for (int k = 0; k < segundos * TPS; k++) i.paso(*w.m), w.pasa(1.0f / TPS);
+         return i.actos - antes;
+       };
+       i.discreto = true;
+       const int callado = actos(8);
+       VER(callado == 0, N(callado));
+       i.discreto = false;
+       const int suelto = actos(12);
+       VER(suelto >= 1 && suelto <= 3, N(suelto));
+     }},
     {"funciones de otros lenguajes", [] {
        Mundo w;
        w.di("UNIVERSO \"a\"\nPINTA oro formula \"max(abs(x),abs(y),r)<clamp(3,0,0.5)\"\nCUANDO ceil(1.2)==2 y round(2.6)==3 y fract(1.25)<0.3 y hypot(3,4)==5 HAZ DI \"bien\"\nCUANDO atan(1)<0.8 y tanh(9)>0.99 y step(1,2) y min(3,2,1)==1 HAZ PINTA sal disco 5 5 5").pasa(3);

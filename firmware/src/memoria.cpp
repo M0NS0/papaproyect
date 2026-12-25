@@ -29,6 +29,7 @@ static File cuaderno;             // el que se está guardando
 static char cuadernoId[32];
 static int cuadernoBytes = 0;     // LittleFS no actualiza size() hasta cerrar el archivo
 static uint64_t vistos = 0;       // qué universos han salido ya en esta ronda
+uint32_t dictado = 0;
 
 static bool limpiaId(const char* s, char* d) {
   int n = 0;
@@ -86,6 +87,7 @@ bool cargaUniverso(const char* pedido) {
   if (f) libro = f;
   else rollo = texto;
   strcpy(actual, id);
+  dictado = 0;
   dice("C %s", id);
   return true;
 }

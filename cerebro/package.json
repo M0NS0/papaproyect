@@ -1,0 +1,20 @@
+{
+  "name": "demiurgo-cerebro",
+  "private": true,
+  "version": "1.0.0",
+  "description": "La mente del Demiurgo: conecta Claude con la placa y con la página",
+  "type": "module",
+  "scripts": {
+    "start": "node cerebro.mjs",
+    "test": "node --test --test-timeout=240000 pruebas/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20.12"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.25.0"
+  },
+  "optionalDependencies": {
+    "serialport": "^13.0.0"
+  }
+}

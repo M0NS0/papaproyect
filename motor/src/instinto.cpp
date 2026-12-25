@@ -40,6 +40,7 @@ constexpr int N_IMPULSOS = sizeof IMPULSOS / sizeof IMPULSOS[0];
 static_assert(N_IMPULSOS <= 32, "los impulsos ya hechos se apuntan en 32 bits");
 
 void Instinto::renace() {
+  actos = 0;
   hechos = 0;
   ultimo = -1;
   visto = -1;
@@ -50,12 +51,16 @@ bool Instinto::paso(Motor& m) {
   if (visto < 0 || t < visto) {  // universo recién nacido: primero se deja mirar
     renace();
     proximo = t + azar.rango(16, 28);
+    ultimaVez = t;
   }
   visto = t;
-  if (m.ocupado() || m.preguntando()) return false;
-  if (t > paciencia || m.signos().quieto > 25) return true;
-  if (t < proximo && m.signos().quieto < 6) return false;
+  if (discreto || m.ocupado() || m.preguntando()) return false;
+  const int quieto = m.signos().quieto;
+  if (t > paciencia || quieto > 25) return true;
+  // Si no se mueve nada, se adelanta; pero deja que se vea lo último que hizo.
+  if (t < proximo && (quieto < 6 || t < ultimaVez + 6)) return false;
   proximo = t + azar.rango(15, 32);
+  ultimaVez = t;
 
   int total = 0, elegido = -1;
   for (int k = 0; k < N_IMPULSOS; k++) {
@@ -70,6 +75,7 @@ bool Instinto::paso(Motor& m) {
   if (elegido < 0) return false;
   ultimo = elegido;
   hechos |= 1u << elegido;
+  actos++;
   provoca(m, elegido);
   return false;
 }

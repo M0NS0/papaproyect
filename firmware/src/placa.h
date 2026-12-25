@@ -42,6 +42,7 @@ bool cargaUniverso(const char* id);
 void cargaOtro();                         // uno al azar que no haya salido hace poco
 void dictaMemoria();                      // cada paso: le da al motor lo que le quepa
 void callaMemoria();                      // alguien de fuera toma la palabra
+extern uint32_t dictado;                  // cuándo habló por última vez; 0 = este universo lo puso la placa
 void cuentaLeyes();                       // manda las leyes del universo cargado desde aquí
 void cuentaUniversos();
 bool empiezaGuardar(const char* id);

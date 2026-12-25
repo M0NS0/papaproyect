@@ -84,8 +84,11 @@ static void ordena(const char* s, bool porSerie) {
     if (porSerie) hablaPorSerie(false);
     atento = false;
   } else if (es("late")) {  // solo mantiene viva la conversación
+  } else if (es("eco")) {  // «lo de antes ya lo he recogido»: por el cable, el freno de quien dicta
+    palabra(s, a, sizeof a);
+    dice("O %s", a);
   } else if (es("atento")) atento = numero(1);
-  else if (es("piensa")) universo.piensa(numero(1));
+  else if (es("piensa")) universo.piensa(numero(1)), dictado = millis();
   else if (es("signos")) {
     const bool callada = porSerie && !escuchan();  // por USB solo salen solos si alguien ha dicho !hola
     if (callada) hablaPorSerie(true);
@@ -157,9 +160,11 @@ static bool cumple(Oido& o, bool porSerie) {
   else if (guardando()) guardaLinea(o.b);
   else if (o.n) {
     if (universo.huecoCola() < o.n + 1) return false;
-    if (!strncasecmp(o.b, "UNIVERSO", 8)) callaMemoria();
+    const char* s = o.b + strspn(o.b, " \t");
+    if (!strncasecmp(s, "UNIVERSO", 8) || !strncasecmp(s, "MUNDO", 5) || !strncasecmp(s, "ESCENA", 6)) callaMemoria();
     o.b[o.n] = '\n';
     universo.encolar(o.b, o.n + 1);
+    dictado = millis();
   }
   return true;
 }
@@ -281,9 +286,11 @@ void loop() {
   if (intro) {  // en cuanto termina la entradilla, el primer universo
     if (universo.tiempo() > 1 && !universo.ocupado()) intro = false, cargaOtro();
   } else {
-    // Con una mente atenta, el instinto solo hace cosas pequeñas y avisa si el universo se
-    // agota. Si nadie releva en 45 segundos, la placa se las apaña.
+    // Lo que dicta la mente o la persona se respeta: el instinto calla cinco minutos. Después
+    // vuelve a hacer de las suyas y, si el universo se agota, pide relevo a quien esté atento;
+    // si nadie releva en 45 segundos, la placa se las apaña.
     const bool alguien = acompanado();
+    instinto.discreto = dictado && millis() - dictado < 300000;
     instinto.paciencia = alguien ? 900 : 180;
     if (instinto.paso(universo)) {
       if (!alguien) cargaOtro();
