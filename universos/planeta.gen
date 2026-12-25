@@ -1,0 +1,13 @@
+UNIVERSO "Un planeta pequeño"
+CIELO #02030a #060818 #0a0820 estrellas=110
+GRAVEDAD centro
+PINTA roca circulo 50 50 22
+PINTA lava circulo 50 50 9
+PINTA tierra anillo 50 50 24 6
+PINTA agua anillo 50 50 29 5
+PINTA hierba brotes 3 densidad=60 sobre=tierra
+PINTA madera arbol 50 16 y=22
+PINTA madera arbol 73 14 y=52
+PINTA madera arbol 38 13 y=74
+CRIATURA oveja 3
+CRIATURA pajaro 6

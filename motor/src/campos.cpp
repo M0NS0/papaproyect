@@ -163,12 +163,12 @@ void Motor::pasoCalor() {
   for (int n = 0; n < nb; n++) {
     const int b = alReves ? nb - 1 - n : n;
     const int bx = b % nbx, by = b / nbx;
-    float q = T[b] + tAc[b] * 0.005f;
-    tAc[b] = 0;
-    q += (tAmb - q) * 0.012f;
+    float q = T[b];
+    const float macizo = opaco[b] * (1.0f / 255);  // la roca pierde y conduce peor el calor que el aire
+    q += (tAmb - q) * (0.012f - 0.008f * macizo);
     const float l = bx ? T[b - 1] : q, r = bx < nbx - 1 ? T[b + 1] : q;
     const float u = by ? T[b - nbx] : q, d = by < nby - 1 ? T[b + nbx] : q;
-    q += ((l + r + u + d) * 0.25f - q) * 0.14f;
+    q += ((l + r + u + d) * 0.25f - q) * (0.14f - 0.10f * macizo);
     if (vMag[b] > 4) {  // el viento arrastra el calor
       const int k = ((vAng[b] + 32) >> 6) & 3;  // 0=E 1=S 2=O 3=N
       const float desde = k == 0 ? l : k == 1 ? u : k == 2 ? r : d;
@@ -182,6 +182,12 @@ void Motor::pasoCalor() {
 // Cada bloque emite la luz de sus átomos; se difunde con filtros recursivos que
 // se frenan en lo opaco. Dos pasadas en cruz dan un halo redondo por muy poco.
 void Motor::pasoLuz() {
+  const int fl[3] = {(int)(destello[0] * 128), (int)(destello[1] * 128), (int)(destello[2] * 128)};
+  if (!(fl[0] | fl[1] | fl[2])) {  // a oscuras no hay nada que difundir
+    bool algo = false;
+    for (int k = 0; k < nb * 3 && !algo; k++) algo = ac[k] | luz[k];
+    if (!algo) return;
+  }
   for (int pasada = 0; pasada < 2; pasada++) {
     for (int c = 0; c < 3; c++) {
       for (int by = 0; by < nby; by++) {
@@ -219,13 +225,17 @@ void Motor::pasoLuz() {
       }
     }
   }
-  const int fl[3] = {(int)(destello[0] * 256), (int)(destello[1] * 256), (int)(destello[2] * 256)};
-  for (int i = 0; i < nb * 3; i++) {
-    const u32 v = ac[i];
-    // Curva suave: una chispa ya se nota y un mar de lava no quema la imagen.
-    const int L = (int)(v * 620u / (v + 1500u)) + fl[i % 3];
-    luz[i] = (u16)((luz[i] * 3 + L + 2) >> 2);
-    ac[i] = 0;
+  for (int b = 0; b < nb; b++) {
+    u16* a = ac + b * 3;
+    u8* l = luz + b * 3;
+    // Curva suave: una chispa ya se nota y un mar de lava no quema la imagen. El freno
+    // es el mismo para los tres colores, así que la luz no se vuelve gris.
+    const u32 k = (235u << 8) / (mayor(mayor(a[0], a[1]), a[2]) + 900u);
+    for (int c = 0; c < 3; c++) {
+      const int meta = (int)(a[c] * k >> 8) + fl[c];
+      l[c] = (u8)menor(255, (l[c] * 3 + meta + (meta > l[c] ? 3 : 0)) >> 2);
+      a[c] = 0;
+    }
   }
 }
 
@@ -244,7 +254,8 @@ void Motor::pasoCielo() {
     izq = sx > 0.3f ? 255 : 0;
     der = sx < -0.3f ? 255 : 0;
   }
-  auto pasaLuz = [&](int b, int v) { return v * (256 - (opaco[b] * 150 >> 8)) >> 8; };
+  // Al cuadrado: la roca corta la luz enseguida y el agua la deja llegar al fondo.
+  auto pasaLuz = [&](int b, int v) { return v * (256 - (opaco[b] * opaco[b] * 150 >> 16)) >> 8; };
   for (int by = 0; by < nby; by++)
     for (int bx = 0; bx < nbx; bx++) {
       const int b = by * nbx + bx;

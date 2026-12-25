@@ -17,7 +17,7 @@ struct Naturaleza {
 static const Naturaleza MATERIAS[] = {
     // --- agua en todas sus formas
     {"agua", "liquido d=50 c=#1450a6,#2474cc fluye=6 brilla=3 frio=0>hielo calor=100>vapor"},
-    {"hielo", "solido c=#9fd4f0,#e4f7ff brilla=2 temp=-8 calor=2>agua"},
+    {"hielo", "solido c=#9fd4f0,#e4f7ff brilla=2 calor=2>agua"},
     {"nieve", "polvo d=22 cae=1 espesa=35 resbala=22 c=#cfe0f2,#ffffff calor=4>agua"},
     {"vapor", "gas d=4 c=#e8f0f6,#a9bac9 vida=7>agua"},
     {"nube", "gas d=9 c=#c3cedb,#ffffff"},
@@ -29,7 +29,7 @@ static const Naturaleza MATERIAS[] = {
     {"barro", "liquido d=75 c=#33231a,#5a3e29 fluye=1 espesa=93 calor=70>tierra"},
     {"grava", "polvo d=88 c=#54545c,#8d8d96 resbala=30"},
     {"piedra", "solido c=#3f404b,#75757f calor=1120>lava"},
-    {"roca", "solido c=#2f2b33,#5d5560 calor=1120>lava"},
+    {"roca", "solido c=#2f2b33,#5d5560 calor=1250>lava"},
     {"obsidiana", "solido c=#120d1c,#3a2d52 brilla=2"},
     {"metal", "solido c=#6f7a88,#b4c0cc brilla=1"},
     {"oro", "polvo d=95 c=#b87a10,#ffe27a brilla=5 resbala=70"},
@@ -47,13 +47,13 @@ static const Naturaleza MATERIAS[] = {
     {"polvora", "polvo d=60 c=#2a2a2e,#4d4d55 resbala=70"},
     // --- lo vivo
     {"madera", "solido c=#4d2e17,#86582f"},
-    {"planta", "solido c=#1c5a22,#5cb338"},
-    {"hojas", "solido c=#14501f,#3f9a35"},
-    {"hierba", "solido c=#2a7a24,#8fd14a"},
-    {"flor", "solido c=#ff4f8b,#ffd1e3,#ffe24a,#c65bff"},
+    {"planta", "solido blando c=#1c5a22,#5cb338"},
+    {"hojas", "solido blando c=#14501f,#3f9a35"},
+    {"hierba", "solido blando c=#2a7a24,#8fd14a"},
+    {"flor", "solido blando c=#ff4f8b,#ffd1e3,#ffe24a,#c65bff"},
     {"semilla", "polvo d=45 c=#8a6a35,#c9a45c resbala=60"},
     {"musgo", "solido c=#33551f,#6b8f2e"},
-    {"alga", "solido c=#0f5a45,#36b06a"},
+    {"alga", "solido blando c=#0f5a45,#36b06a"},
     {"coral", "solido c=#ff5d6c,#ffb08a,#c84fd8"},
     // --- otros
     {"aceite", "liquido d=38 c=#3b2f12,#8a6c1e fluye=4 espesa=15 brilla=2"},

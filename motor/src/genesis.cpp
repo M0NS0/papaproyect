@@ -51,13 +51,28 @@ static char sinAcento(int c) {
 
 static const char REGLAS_[] = "cada,tras,cuando,si,repite";
 
+// ¿Lo que hay hasta el paréntesis de cierre son números separados por comas o espacios?
+static bool soloNumeros(const char* s, const char* fin) {
+  bool hay = false, sep = false;
+  for (; s < fin && *s != ')'; s++) {
+    if (esCifra(*s) || *s == '.' || *s == '%') hay = true;
+    else if (*s == ',' || *s == ' ') sep |= hay;
+    else if (*s != '-' || s + 1 >= fin || !(esCifra(s[1]) || s[1] == '.')) return false;
+  }
+  return s < fin && hay && sep;
+}
+
 // Deja una línea en su forma más simple: minúsculas sin tildes (salvo dentro de
 // comillas), un espacio entre argumentos y ninguno alrededor de los operadores.
 static int normaliza(const char* s, int n, char* d, int tam) {
   const char* fin = s + n;
   while (s < fin && (*s == ' ' || *s == '\t' || ((*s == '-' || *s == '*' || *s == '>') && s + 1 < fin && s[1] == ' '))) s++;
+  const char* z0 = s;  // "1. PINTA ...", "2) PINTA ..."
+  while (z0 < fin && esCifra(*z0)) z0++;
+  if (z0 > s && z0 + 1 < fin && (*z0 == '.' || *z0 == ')') && !esCifra(z0[1]))
+    for (s = z0 + 1; s < fin && (*s == ' ' || *s == '-');) s++;
   int k = 0, par = 0, cierre = 0;
-  bool hueco = false, pega = false, haz = false, regla = false, prim = true;
+  bool hueco = false, pega = false, haz = false, regla = false, prim = true, lista = false;
   char flecha = '>';
   auto echa = [&](char c) {
     if (k < tam - 1) d[k++] = c;
@@ -112,6 +127,16 @@ static int normaliza(const char* s, int n, char* d, int tam) {
         haz = true;
         for (const char* q = " haz "; *q; q++) echa(*q);
       }
+      hueco = true;
+      continue;
+    }
+    // "circulo (50, 50, 20)": un paréntesis que solo agrupa números sobra
+    if (x == '(' && !par && k && (hueco || esLetra(d[k - 1])) && soloNumeros(s, fin) && !Expresion::esFuncion(d, k)) {
+      lista = hueco = true;
+      continue;
+    }
+    if (x == ')' && lista) {
+      lista = false;
       hueco = true;
       continue;
     }
@@ -174,10 +199,13 @@ static int columnas(const char* s, int n, u8* d, int tam) {
 static float muestra(const u8* col, int nc, float u, float v) {
   u -= 0.5f;
   v -= 0.5f;
-  const int cu = (int)suelo(u), cv = (int)suelo(v);
-  const float fu = u - cu, fv = v - cv;
-  auto bit = [&](int c, int f) { return c >= 0 && c < nc && f >= 0 && f < 8 && (col[c] >> f & 1) ? 1.0f : 0.0f; };
-  return (bit(cu, cv) * (1 - fu) + bit(cu + 1, cv) * fu) * (1 - fv) + (bit(cu, cv + 1) * (1 - fu) + bit(cu + 1, cv + 1) * fu) * fv;
+  const int c = (int)suelo(u), f = (int)suelo(v);
+  const float fu = u - c, fv = v - f;
+  auto bit = [&](int cc, int ff) { return cc >= 0 && cc < nc && ff >= 0 && ff < 8 && (col[cc] >> ff & 1); };
+  const bool A = bit(c, f), B = bit(c + 1, f), C = bit(c, f + 1), D = bit(c + 1, f + 1);
+  if (A && D && !B && !C) return absf(fu - fv) < 0.55f ? 1.0f : 0.0f;  // trazo en diagonal: que no se estrangule
+  if (B && C && !A && !D) return absf(fu + fv - 1) < 0.55f ? 1.0f : 0.0f;
+  return A * (1 - fu) * (1 - fv) + B * fu * (1 - fv) + C * (1 - fu) * fv + D * fu * fv;
 }
 
 static int cifraHex(char c) {
@@ -282,7 +310,9 @@ struct Interprete {
   }
 
   // --- quejas: se las lee la IA, que se corrige sola
+  bool fallo = false;
   void aviso(const char* que, const char* s = nullptr, int n = 0) {
+    fallo = true;
     char b[96];
     int k = 0;
     auto mete = [&](const char* q, int l) {
@@ -371,8 +401,11 @@ struct Interprete {
   float R(float v) const { return entre(v, 0.0f, 400.0f) * menor(m.w, m.h) * 0.01f; }
 
   int elem(const char* s, int n) {
+    const bool nuevo = m.buscaElem(s, n) < 0;
     const int k = m.asegura(s, n);
     if (k < 0) aviso("ya hay 15 elementos; QUITA alguno antes de crear", s, n);
+    // Si hay hielo o nieve y nadie ha dicho el clima, a 1 grado ni se funden ni se hiela el mar.
+    else if (nuevo && !m.climaDicho && cual(s, n, "hielo/nieve") >= 0) m.ponClima(1);
     return k;
   }
   // Como elem(), pero lo que aún no existe y está en la biblioteca no gasta sitio.
@@ -418,6 +451,10 @@ struct Interprete {
         const int k = tipoDe(q.s, q.n);
         if (k >= 0) {
           if (e.tipo != (Tipo)k || e.provisional) ponTipo(e, (Tipo)k);
+        } else if (cual(q.s, q.n, "blando/follaje") >= 0) {
+          e.blando = true;
+        } else if (cual(q.s, q.n, "duro") >= 0) {
+          e.blando = false;
         } else if (q.n && (*q.s == '#' || esLetra(*q.s))) {
           u8 c[4][3];
           const int nc = leeColores(q.s, q.n, c, 4);
@@ -914,7 +951,7 @@ struct Interprete {
         caja(X(xa), Y(numClave("y0", 0)), X(xb) - 0.01f, Y(numClave("y1", 100)) - 0.01f);
         break;
       }
-      case 14: {  // arbol x alto [y=] [hojas=]
+      case 14: {  // arbol x alto [y=] [hojas=] [tipo=redondo|pino|palmera]
         o.forma = F_ARBOL;
         const int x = entre((int)X(num("x", 50)), 0, m.w - 1);
         const float alto = mayor(R(num("alto/altura/h", 35)), 6.0f);
@@ -934,7 +971,9 @@ struct Interprete {
         q = clave("hojas/copa");
         o.n = NADIE;
         if (!q || cual(q->v, q->nv, "no/nada") < 0) o.n = (u8)mayor(q ? elem(q->v, q->nv) : elem("hojas", 5), 0);
-        const float q2 = alto * 1.1f;
+        q = clave("tipo/clase");
+        o.cols = q ? mayor(cual(q->v, q->nv, "redondo/roble,pino/abeto/cipres,palmera/palma"), 0) : 0;
+        const float q2 = alto * 1.15f;
         caja(p[0] - q2, p[1] - q2, p[0] + q2, p[1] + q2);
         break;
       }
@@ -955,6 +994,16 @@ struct Interprete {
       }
     }
     if (o.forma == F_ARBOL && o.sobre == -1) o.sobre = 0;  // las ramas no muerden el paisaje
+    if (o.sobre == -2 && o.forma != F_BROTES && !(o.x0 == 0 && o.x1 == m.w - 1)) {
+      // ...pero una bolsa de lava pedida en plena roca es que la quiere excavar. (Lo que
+      // va de lado a lado es un nivel, un mar: ese solo llena los huecos.)
+      m.medida[0] = m.medida[1] = 0;
+      m.midiendo = true;
+      const int salto = mayor(1, (o.y1 - o.y0) / 24);
+      for (int y = o.y0; y <= o.y1; y += salto) m.tejeFila(o, y);
+      m.midiendo = false;
+      if (m.medida[0] * 7 < m.medida[1]) o.sobre = -1;
+    }
     o.y = o.y1;
     m.empiezaObra(o);
   }
@@ -1333,12 +1382,10 @@ struct Interprete {
       }
       case 6: cielo(); break;
       case 7: m.ambienteMeta = entre(num(nullptr, 100), 0.0f, 100.0f) * 0.01f; break;
-      case 8: {
-        m.tAmb = entre(num(nullptr, 20), -270.0f, 3000.0f);
-        if (m.t < 3)
-          for (int b = 0; b < m.nb; b++) m.T[b] = m.tAmb;
+      case 8:
+        m.climaDicho = true;
+        m.ponClima(entre(num(nullptr, 20), -270.0f, 3000.0f));
         break;
-      }
       case 9: {
         Trozo* q = suelto();
         const int k = q ? cual(q->s, q->n, "cerrado/si/pared,abierto/no,envuelve/toro/infinito") : -1;
@@ -1460,6 +1507,7 @@ struct Interprete {
         nOrden = 0;
         return aviso("no conozco la orden", t[0].s, t[0].n);
     }
+    if (fallo) return;  // con una queja basta
     for (int i = 1; i < nt; i++)
       if (t[i].v && !t[i].usado) return aviso("no conozco la clave", t[i].s, t[i].n);
   }
@@ -1614,7 +1662,7 @@ void Motor::borraElem(int id) {
 }
 
 void Motor::refrescaMascaras() {
-  mascDensos = mascLiquidos = 0;
+  mascDensos = mascLiquidos = mascBlandos = mascSueltos = 0;
   mascGases = 1;
   for (int id = 1; id < MAX_ELEM; id++) {
     Elem& e = elem[id];
@@ -1622,8 +1670,14 @@ void Motor::refrescaMascaras() {
     if (e.tipo == GAS) mascGases |= (u16)(1 << id);
     else mascDensos |= (u16)(1 << id);
     if (e.tipo == LIQUIDO) mascLiquidos |= (u16)(1 << id);
-    e.activo = e.tipo != SOLIDO || e.vidaP || e.pulso || e.luz || e.conTemp || e.calorEn != NADIE || e.frioEn != NADIE;
-    for (int k = 0; k < MAX_ELEM && !e.activo; k++) e.activo = reac[id][k].prob > 0;
+    if (e.blando) mascBlandos |= (u16)(1 << id);
+    if (e.tipo == LIQUIDO || e.tipo == POLVO) mascSueltos |= (u16)(1 << id);
+    e.quimica = 0;
+    for (int k = 0; k < MAX_ELEM; k++) e.quimica |= (u16)(reac[id][k].prob ? 1 << k : 0);
+    e.cambia = e.calorEn != NADIE || e.frioEn != NADIE;
+    e.interno = e.luz || e.conTemp || e.cambia || e.vidaP || e.pulso;
+    e.activo = e.tipo != SOLIDO || e.interno || e.quimica;
+    e.calma = !(e.quimica >> id & 1);
   }
 }
 
@@ -1668,15 +1722,21 @@ int Motor::siembra(int k, int n, float x, float y, float r) {
         py = entre(y + seno(a) * d, 1.0f, h - 1.01f);
       }
       const int id = g[idx((int)px, (int)py)] >> 4;
-      if (e.modo == LIBRE || (e.modo == NADA ? (e.en >> id & 1) && id : pasa(e, (int)px, (int)py))) break;
-    }
-    if (e.modo == ANDA && modoG != G_CERO)  // a pie de suelo, no cayendo del cielo
-      for (int v = 0; v < 400; v++) {
-        const float q = gAng[bloque((int)px, (int)py)] * (1.0f / 256.0f), nx = px + senoVueltas(q + 0.25f), ny = py + senoVueltas(q);
-        if (!pasa(e, (int)nx, (int)ny)) break;
-        px = nx;
-        py = ny;
+      if (!(e.modo == LIBRE || (e.modo == NADA ? (e.en >> id & 1) && id : pasa(e, (int)px, (int)py)))) continue;
+      if (e.modo != ANDA || modoG == G_CERO) break;
+      // A pie de suelo, no cayendo del cielo; y suelo de verdad, no una rama.
+      int hondo = 0;
+      for (int k = 0; k < 400 && hondo < 6; k++) {
+        const float q2 = gAng[bloque((int)px, (int)py)] * (1.0f / 256.0f), nx = px + senoVueltas(q2 + 0.25f) * (hondo + 1), ny = py + senoVueltas(q2) * (hondo + 1);
+        if (!pasa(e, (int)nx, (int)ny)) hondo += dentro((int)nx, (int)ny) ? 1 : 6;
+        else if (hondo) break;
+        else px = nx, py = ny;
       }
+      // ...ni la punta de un tronco: a un lado o al otro tiene que seguir habiendo suelo.
+      const float q3 = gAng[bloque((int)px, (int)py)] * (1.0f / 256.0f), gx = senoVueltas(q3 + 0.25f), gy = senoVueltas(q3);
+      auto firme = [&](float lado) { return !pasa(e, (int)(px + gx * 6 - gy * lado), (int)(py + gy * 6 + gx * lado)); };
+      if (hondo >= 6 && (firme(10) || firme(-10))) break;
+    }
     const float a = azar.rango(0, 6.2832f), v = e.vel * 0.6f;
     const bool anda_ = e.modo == ANDA;
     if (nuevaPart(px, py, anda_ ? ((azar.sig() & 1) ? v : -v) : coseno(a) * v, anda_ ? 0 : seno(a) * v, (u8)k, 0) < 0) break;
@@ -1711,8 +1771,8 @@ void Motor::borraTodo() {
   borde = CERRADO;
   espejo = 0;
   ambienteMeta = 1;
-  tAmb = 20;
-  for (int b = 0; b < nb; b++) T[b] = 20;
+  climaDicho = false;
+  ponClima(20);
   static const u8 NOCHE[3][3] = {{8, 9, 20}, {12, 15, 32}, {20, 24, 46}};
   for (int k = 0; k < 3; k++)
     for (int c = 0; c < 3; c++) cieloMeta[k][c] = NOCHE[k][c];
@@ -1746,6 +1806,12 @@ void Motor::nuevoUniverso() {
   tituloE = 0;
   tituloT = 3.2f;
   emite(E_UNIVERSO, universo);
+}
+
+void Motor::ponClima(float grados) {
+  tAmb = grados;
+  if (t < 3)  // recién nacido, el mundo entero ya está a esa temperatura
+    for (int b = 0; b < nb; b++) T[b] = grados;
 }
 
 void Motor::quitaFuerza() {
@@ -1852,25 +1918,22 @@ void Motor::avanzaObra() {
 
 // Un árbol es siempre el mismo para la misma semilla, así que cada fila lo recorre
 // entero y dibuja solo su rodaja: crece desde el suelo sin guardar una lista de ramas.
+// p: x, y del pie, altura, semilla y ángulo hacia arriba.
+template <class F, class G>
 struct Ramaje {
-  float yc;
   const float* p;
-  float copa[2] = {0, 0};
-  template <class F>
-  void rama(float x, float y, float ang, float len, float r, int nivel, u32 s, F& traza) {
+  F& tronco;
+  G& copa;
+  void rama(float x, float y, float ang, float len, float r, int nivel, u32 s) {
     const float x2 = x + coseno(ang) * len, y2 = y + seno(ang) * len;
-    const float lo = menor(y, y2) - r, hi = mayor(y, y2) + r;
-    if (yc >= lo && yc <= hi) traza(x, y, x2, y2, r, false, s);
-    if (nivel <= 2) {
-      const float c = len * (nivel ? 0.62f : 0.95f) + p[2] * 0.035f;
-      if (absf(yc - y2) < c) traza(x2, y2, x2, y2, c, true, s);
-    }
+    tronco(x, y, x2, y2, r, r * 0.68f);
+    if (nivel <= 1) copa(x2, y2, p[2] * (nivel ? 0.17f : 0.13f), s);
     if (!nivel) return;
-    const int n = 2 + (revuelve(s) % 5 == 0);
-    for (int k = 0; k < n; k++) {
-      const u32 q = revuelve(s * 31u + (u32)k * 7919u + 1);
-      const float d = (k * 2.0f / (n - 1) - 1) * (0.42f + (q & 255) * 0.0013f) + ((q >> 8 & 255) - 128) * 0.0012f;
-      rama(x2, y2, ang + d, len * (0.66f + (q >> 16 & 255) * 0.0009f), mayor(r * 0.62f, 0.5f), nivel - 1, q, traza);
+    for (int k = -1; k <= 1; k++) {  // una guía que sigue subiendo y una rama a cada lado
+      const u32 q = revuelve(s * 31u + (u32)(k + 2) * 7919u);
+      const float az = (float)(q & 255) * (1.0f / 255), bz = (float)(q >> 8 & 255) * (1.0f / 255);
+      const float d = k ? k * (0.55f + 0.4f * az) : (az - 0.5f) * 0.45f, m = k ? 0.52f + 0.22f * bz : 0.66f + 0.12f * bz;
+      rama(x2, y2, p[4] + entre(ang + d - p[4], -1.3f, 1.3f), len * m, r * (k ? 0.45f : 0.68f), nivel - 1, q);
     }
   }
 };
@@ -1882,6 +1945,11 @@ CALIENTE int Motor::tejeFila(Obra& o, int y) {
   int puestos = 0;
   const int umbral = o.densidad >= 100 ? 256 : o.densidad * 256 / 100;
   auto cae = [&](int x, int que) {
+    if (midiendo) {  // solo cuenta cuánto hueco hay
+      medida[1]++;
+      if (f[x] < 16 || elem[f[x] >> 4].tipo > POLVO) medida[0]++;
+      return;
+    }
     if (umbral < 256 && (int)(azar.sig() >> 24) >= umbral) return;
     const u8 v = f[x];
     if (o.sobre >= 0 ? v >> 4 != o.sobre : (o.sobre == -2 && v > 15 && elem[v >> 4].tipo <= POLVO)) return;
@@ -1987,7 +2055,7 @@ CALIENTE int Motor::tejeFila(Obra& o, int y) {
         if (f[x] > 15 && !(mascGases >> (f[x] >> 4) & 1)) continue;
         const int k = (gAng[bloque(x, y)] + 16) >> 5 & 7;
         const int gx = ((k + 1) & 7) < 3 ? 1 : k > 2 && k < 6 ? -1 : 0, gy = k > 0 && k < 4 ? 1 : k > 4 ? -1 : 0;
-        if (!suelo_(x + gx, y + gy, o.que) || (o.sobre > 0 && g[idx(x + gx, y + gy)] >> 4 != o.sobre)) continue;
+        if (o.sobre > 0 ? !dentro(x + gx, y + gy) || g[idx(x + gx, y + gy)] >> 4 != o.sobre : !suelo_(x + gx, y + gy, o.que)) continue;
         if ((int)(azar.sig() >> 24) >= umbral) continue;
         // un tallo que sube y se inclina un poco
         int px = x, py = y, lado = 0;
@@ -2006,28 +2074,70 @@ CALIENTE int Motor::tejeFila(Obra& o, int y) {
       break;
     }
     case F_ARBOL: {
-      Ramaje R;
-      R.yc = yc;
-      R.p = p;
-      const int copa = o.n;
-      auto traza = [&](float xa, float ya, float xb, float yb, float r, bool hoja, u32 s) {
-        if (hoja) {
-          if (copa == NADIE) return;
-          const float c = mayor(r, 1.0f);
-          for (int x = mayor((int)(xa - c), (int)o.x0); x <= menor((int)(xa + c), (int)o.x1); x++) {
-            const float dx = x + 0.5f - xa, dy = (yc - ya) * 1.25f, q = c * (0.55f + 0.6f * ruido(x * 0.35f, y * 0.35f, s & 255));
-            if (dx * dx + dy * dy < q * q && (f[x] < 16 || (mascGases >> (f[x] >> 4) & 1))) f[x] = nace(copa), puestos++;
-          }
-          return;
-        }
+      const u32 sem = (u32)p[3];
+      const float ux_ = coseno(p[4]), uy_ = seno(p[4]);  // hacia arriba
+      auto cabe = [&](int x, bool tronco) {
+        const int v = f[x] >> 4;
+        return !v || (mascGases >> v & 1) || (tronco && v == o.n);
+      };
+      auto trazo = [&](float xa, float ya, float xb, float yb, float ra, float rb, int que, bool tronco) {
+        const float r = mayor(ra, 0.5f);
+        if (yc < menor(ya, yb) - r || yc > mayor(ya, yb) + r) return;
         const float dx = xb - xa, dy = yb - ya, l2 = mayor(dx * dx + dy * dy, 1e-4f);
         for (int x = mayor((int)(menor(xa, xb) - r), (int)o.x0); x <= menor((int)(mayor(xa, xb) + r), (int)o.x1); x++) {
           const float ax = x + 0.5f - xa, ay = yc - ya, u = entre((ax * dx + ay * dy) / l2, 0.0f, 1.0f);
-          const float ex = ax - dx * u, ey = ay - dy * u, q = r * (1 - 0.35f * u);
-          if (ex * ex + ey * ey <= q * q + 0.1f && (f[x] < 16 || f[x] >> 4 == copa || (mascGases >> (f[x] >> 4) & 1))) f[x] = nace(o.que), puestos++;
+          const float ex = ax - dx * u, ey = ay - dy * u, q = mayor(ra + (rb - ra) * u, 0.5f);
+          if (ex * ex + ey * ey <= q * q + 0.05f && cabe(x, tronco)) f[x] = nace(que), puestos++;
         }
       };
-      R.rama(p[0], p[1], p[4], p[2] * 0.33f, mayor(p[2] * 0.045f, 0.7f), 4, (u32)p[3], traza);
+      auto tronco = [&](float xa, float ya, float xb, float yb, float ra, float rb) { trazo(xa, ya, xb, yb, ra, rb, o.que, true); };
+      auto copa = [&](float x0, float y0, float c, u32 s) {
+        if (o.n == NADIE) return;
+        c = mayor(c, 1.2f);
+        const float dy = (yc - y0) * 1.2f;
+        if (absf(dy) > c * 1.2f) return;
+        for (int x = mayor((int)(x0 - c * 1.2f), (int)o.x0); x <= menor((int)(x0 + c * 1.2f), (int)o.x1); x++) {
+          const float dx = x + 0.5f - x0, q = c * (0.62f + 0.58f * ruido(x * 0.4f, y * 0.4f, s & 255));
+          if (dx * dx + dy * dy < q * q && cabe(x, false)) f[x] = nace(o.n), puestos++;
+        }
+      };
+      const float grueso = mayor(p[2] * 0.042f, 0.8f);
+      if (o.cols == 1) {  // pino: pisos de ramas que se estrechan hacia la punta
+        tronco(p[0], p[1], p[0] + ux_ * p[2] * 0.6f, p[1] + uy_ * p[2] * 0.6f, grueso * 0.8f, 0.5f);
+        if (o.n == NADIE) break;
+        for (int x = o.x0; x <= o.x1; x++) {
+          const float dx = x + 0.5f - p[0], dy = yc - p[1], u = (dx * ux_ + dy * uy_) / p[2], q = absf(dy * ux_ - dx * uy_);
+          if (u < 0.13f || u > 1.05f) continue;
+          const float piso = u * 7 + 0.4f * ruido(x * 0.3f, 2.5f, sem & 255), z = piso - suelo(piso);
+          if (q < p[2] * 0.25f * (1.05f - u) * (1.2f - 0.65f * z) && cabe(x, false)) f[x] = nace(o.n), puestos++;
+        }
+      } else if (o.cols == 2) {  // palmera: tronco que se comba y un penacho de hojas que caen
+        const float comba = ((sem & 255) * (1.0f / 255) - 0.5f) * 0.55f * p[2];
+        float xa = p[0], ya = p[1];
+        for (int k = 1; k <= 6; k++) {
+          const float u = k * (1.0f / 6), l = u * p[2] * 0.8f, c = comba * u * u;
+          const float xb = p[0] + ux_ * l - uy_ * c, yb = p[1] + uy_ * l + ux_ * c;
+          tronco(xa, ya, xb, yb, grueso * (1 - 0.35f * u), grueso * (0.95f - 0.35f * u));
+          xa = xb;
+          ya = yb;
+        }
+        if (o.n != NADIE)
+          for (int k = 0; k < 9; k++) {
+            const u32 q = revuelve(sem + (u32)k * 131u);
+            const float a = p[4] + (k - 4) * 0.42f + ((q & 255) * (1.0f / 255) - 0.5f) * 0.25f, L = p[2] * (0.34f + (q >> 8 & 255) * 0.0004f);
+            float x0 = xa, y0 = ya;
+            for (int j = 1; j <= 4; j++) {
+              const float s = j * 0.25f, cae_ = s * s * p[2] * 0.3f;
+              const float x1 = xa + coseno(a) * L * s - ux_ * cae_, y1 = ya + seno(a) * L * s - uy_ * cae_;
+              trazo(x0, y0, x1, y1, grueso * 0.75f * (1.15f - s), grueso * 0.75f * (0.9f - s), o.n, false);
+              x0 = x1;
+              y0 = y1;
+            }
+          }
+      } else {
+        Ramaje<decltype(tronco), decltype(copa)> R{p, tronco, copa};
+        R.rama(p[0], p[1], p[4], p[2] * 0.4f, grueso, 3, sem);
+      }
       break;
     }
     case F_DIBUJO: {  // amplía el dibujo votando entre las cuatro casillas más cercanas

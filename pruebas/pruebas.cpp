@@ -1,0 +1,768 @@
+// Pruebas del motor sin pantalla ni placa.
+//   pruebas fisica | genesis | tolera | bombardeo <semilla> <segundos> [universos...]
+// Se compilan con detectores de memoria y de comportamiento indefinido (pruebas/correr.sh).
+#include <chrono>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <functional>
+#include <string>
+#include <vector>
+#include "../motor/src/motor.h"
+using namespace demiurgo;
+
+static int hechas = 0, fallos = 0;
+static const char* actual = "";
+
+struct Mundo {
+  Motor* m;
+  std::vector<std::string> errores, eventos;
+  std::vector<void*> memoria;
+  static std::vector<void*>* reserva_;
+  static void* pide(size_t n) {
+    void* p = malloc(n);
+    reserva_->push_back(p);
+    return p;
+  }
+  Mundo(int w = 160, int h = 120, int part = 300, u32 semilla = 7) {
+    m = new Motor;
+    reserva_ = &memoria;
+    if (!m->iniciar(w, h, part, pide)) abort();
+    m->semilla(semilla);
+    m->ponHora(21, 47, 0);
+  }
+  ~Mundo() {
+    for (void* p : memoria) free(p);
+    delete m;
+  }
+  void recoge() {
+    Evento e;
+    while (m->siguienteEvento(e)) {
+      if (e.tipo == E_ERROR) errores.push_back(e.texto);
+      else eventos.push_back(std::string(1, (char)('0' + e.tipo)) + e.texto);
+    }
+  }
+  Mundo& di(const char* s) {  // varias líneas, ejecutadas ya
+    std::string l;
+    for (const char* p = s;; p++) {
+      if (*p && *p != '\n') {
+        l += *p;
+        continue;
+      }
+      if (!l.empty()) m->linea(l.c_str()), recoge();
+      l.clear();
+      if (!*p) break;
+    }
+    return *this;
+  }
+  Mundo& pasa(float seg) {
+    for (int k = 0; k < (int)(seg * TPS + 0.5f); k++) m->tick(), recoge();
+    return *this;
+  }
+  // Pinta un fotograma en franjas del tamaño justo, como hará la pantalla.
+  Mundo& pinta(int filas = 16) {
+    const int w = m->ancho(), h = m->alto();
+    for (int y = 0; y < h; y += filas) {
+      const int n = y + filas > h ? h - y : filas;
+      u16* f = (u16*)malloc(n * w * 2);
+      m->pintar(y, n, f, true);
+      free(f);
+    }
+    return *this;
+  }
+  int cuenta(const char* e) {
+    const int id = m->buscaElem(e, (int)strlen(e));
+    int n = 0;
+    if (id > 0)
+      for (int y = 0; y < m->alto(); y++)
+        for (int x = 0; x < m->ancho(); x++) n += (m->atomo(x, y) >> 4) == id;
+    return n;
+  }
+  float mediaEn(const char* e, bool x_) {  // posición media, en % de la pantalla
+    const int id = m->buscaElem(e, (int)strlen(e));
+    double s = 0;
+    int n = 0;
+    for (int y = 0; y < m->alto(); y++)
+      for (int x = 0; x < m->ancho(); x++)
+        if ((m->atomo(x, y) >> 4) == id) s += x_ ? x * 100.0 / m->ancho() : y * 100.0 / m->alto(), n++;
+    return n ? (float)(s / n) : -1;
+  }
+  int seres(const char* s) {
+    const int k = m->buscaEsp(s, (int)strlen(s));
+    pasa(1.05f);  // los signos se refrescan cada segundo
+    return k < 0 ? 0 : (int)m->signos().pct[MAX_ELEM + k];
+  }
+  bool hay(const char* parte) {
+    for (auto& e : eventos)
+      if (e.find(parte) != std::string::npos) return true;
+    return false;
+  }
+};
+std::vector<void*>* Mundo::reserva_ = nullptr;
+
+static void comprueba(bool ok, const char* que, const std::string& dato = "") {
+  hechas++;
+  if (ok) return;
+  fallos++;
+  printf("  FALLA [%s] %s %s\n", actual, que, dato.c_str());
+}
+static std::string dato() { return ""; }
+template <class T> static std::string dato(const T& v) { return v; }
+#define VER(c, ...) comprueba((c), #c, dato(__VA_ARGS__))
+static std::string N(double v) {
+  char b[32];
+  snprintf(b, sizeof b, "(%.2f)", v);
+  return b;
+}
+static void sinErrores(Mundo& w) {
+  std::string s;
+  for (auto& e : w.errores) s += "\n      " + e;
+  comprueba(w.errores.empty(), "sin errores", s);
+}
+struct Caso {
+  const char* nombre;
+  std::function<void()> f;
+};
+
+// ================================================================ física
+static std::vector<Caso> FISICA = {
+    {"la arena cae y no se pierde", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nPINTA arena rect 20 0 80 40");
+       const int n = w.cuenta("arena");
+       w.pasa(12);
+       VER(n > 3000);
+       VER(w.cuenta("arena") == n, N(w.cuenta("arena")) + N(n));
+       VER(w.mediaEn("arena", false) > 70, N(w.mediaEn("arena", false)));
+       // el montón está en reposo: abajo del todo hay más que arriba
+       int suelo = 0, medio = 0;
+       for (int x = 0; x < 160; x++) suelo += w.m->atomo(x, 119) > 15, medio += w.m->atomo(x, 60) > 15;
+       VER(suelo > medio, N(suelo) + N(medio));
+       sinErrores(w);
+     }},
+    {"el agua se nivela y no se pierde", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nPINTA agua rect 0 20 30 100");
+       const int n = w.cuenta("agua");
+       w.pasa(30);
+       VER(w.cuenta("agua") == n, N(w.cuenta("agua")) + N(n));
+       int lo = 999, hi = 0;
+       for (int x = 0; x < 160; x++) {
+         int c = 0;
+         for (int y = 0; y < 120; y++) c += w.m->atomo(x, y) > 15;
+         lo = c < lo ? c : lo, hi = c > hi ? c : hi;
+       }
+       VER(hi - lo <= 4, N(lo) + N(hi));
+     }},
+    {"vasos comunicantes", [] {
+       Mundo w;  // dos depósitos separados por un muro con un paso abajo
+       w.di("UNIVERSO \"a\"\nPINTA roca rect 48 0 52 90\nPINTA agua rect 0 40 48 100").pasa(40);
+       int izq = 0, der = 0;
+       for (int y = 0; y < 120; y++) izq += w.m->atomo(40, y) > 15, der += w.m->atomo(120, y) > 15;
+       VER(std::abs(izq - der) <= 4, N(izq) + N(der));
+     }},
+    {"el aceite flota y la arena se hunde", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nPINTA aceite rect 0 80 100 100\nPINTA agua rect 0 50 100 80\nPINTA arena rect 40 10 60 20");
+       w.pasa(40);
+       VER(w.mediaEn("aceite", false) < w.mediaEn("agua", false), N(w.mediaEn("aceite", false)) + N(w.mediaEn("agua", false)));
+       VER(w.mediaEn("arena", false) > w.mediaEn("agua", false), N(w.mediaEn("arena", false)));
+     }},
+    {"el gas sube", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nELEMENTO aire2 gas d=3 c=#ffffff\nPINTA aire2 rect 30 70 70 90");
+       const float a = w.mediaEn("aire2", false);
+       const int n = w.cuenta("aire2");
+       w.pasa(10);
+       VER(w.mediaEn("aire2", false) < a - 25, N(a) + N(w.mediaEn("aire2", false)));
+       VER(w.cuenta("aire2") == n);
+     }},
+    {"gravedad en cualquier dirección", [] {
+       struct {
+         const char* g;
+         bool x;
+         float lo, hi;
+       } C[] = {{"arriba", false, 0, 25}, {"derecha", true, 75, 100}, {"izquierda", true, 0, 25}, {"abajo", false, 75, 100}, {"0", true, 75, 100}, {"270", false, 0, 25}};
+       for (auto& c : C) {
+         Mundo w;
+         w.di((std::string("UNIVERSO \"a\"\nGRAVEDAD ") + c.g + "\nPINTA arena circulo 50 50 18").c_str()).pasa(12);
+         const float v = w.mediaEn("arena", c.x);
+         comprueba(v > c.lo && v < c.hi, c.g, N(v));
+       }
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nGRAVEDAD centro\nPINTA arena rect 0 0 100 12").pasa(20);
+       VER(std::fabs(w.mediaEn("arena", true) - 50) < 8 && std::fabs(w.mediaEn("arena", false) - 50) < 14, N(w.mediaEn("arena", true)) + N(w.mediaEn("arena", false)));
+       Mundo z;
+       z.di("UNIVERSO \"a\"\nGRAVEDAD cero\nPINTA arena circulo 50 50 10").pasa(5);
+       VER(std::fabs(z.mediaEn("arena", false) - 50) < 3);
+     }},
+    {"bordes: cerrado, abierto y sin fin", [] {
+       Mundo a;
+       a.di("UNIVERSO \"a\"\nBORDE abierto\nPINTA arena rect 20 20 80 60").pasa(12);
+       VER(a.cuenta("arena") == 0, N(a.cuenta("arena")));
+       Mundo b;
+       b.di("UNIVERSO \"a\"\nBORDE envuelve\nPINTA arena rect 20 20 80 60");
+       const int n = b.cuenta("arena");
+       b.pasa(8);
+       VER(b.cuenta("arena") == n, N(b.cuenta("arena")) + N(n));
+     }},
+    {"el agua se hiela, se funde y hierve", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nTEMPERATURA -25\nPINTA agua rect 0 60 100 100").pasa(25);
+       VER(w.cuenta("hielo") > 100, N(w.cuenta("hielo")));
+       w.di("TEMPERATURA 35").pasa(40);
+       VER(w.cuenta("hielo") < 60, N(w.cuenta("hielo")));
+       Mundo v;
+       v.di("UNIVERSO \"a\"\nTEMPERATURA 190\nPINTA agua rect 0 80 100 100").pasa(20);
+       VER(v.cuenta("vapor") > 50, N(v.cuenta("vapor")));
+     }},
+    {"un iceberg no hiela el mar, ni se funde sin calor", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nPINTA agua rect 0 50 100 100\nPINTA hielo circulo 50 50 15");
+       const int n = w.cuenta("hielo");
+       w.pasa(40);
+       VER(w.cuenta("hielo") > n * 9 / 10 && w.cuenta("hielo") < n * 11 / 10, N(n) + N(w.cuenta("hielo")));
+       w.di("TEMPERATURA 20").pasa(4);
+       const int medio = w.cuenta("hielo");
+       VER(medio < n && medio > n / 5, N(medio));  // se va fundiendo, no desaparece de golpe
+       w.pasa(60);
+       VER(w.cuenta("hielo") == 0, N(w.cuenta("hielo")));
+     }},
+    {"lava y agua hacen piedra y vapor", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nPINTA agua rect 0 60 100 100\nPINTA lava rect 30 30 70 50").pasa(8);
+       VER(w.cuenta("piedra") > 50, N(w.cuenta("piedra")));
+       VER(w.cuenta("vapor") > 5, N(w.cuenta("vapor")));
+     }},
+    {"el fuego se come el bosque y se apaga", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nPINTA hojas rect 10 40 90 90\nPINTA fuego circulo 50 38 5");
+       const int n = w.cuenta("hojas");
+       w.pasa(25);
+       VER(w.cuenta("hojas") < n / 4, N(w.cuenta("hojas")) + N(n));
+       w.pasa(25);
+       VER(w.cuenta("fuego") < 30, N(w.cuenta("fuego")));
+     }},
+    {"la madera arde despacio y deja ceniza", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nPINTA madera rect 20 50 80 90\nPINTA fuego rect 20 46 80 50");
+       const int n = w.cuenta("madera");
+       w.pasa(4);
+       const int a = w.cuenta("madera");
+       w.pasa(56);
+       VER(a > n / 2, N(a) + N(n));
+       VER(w.cuenta("madera") < n * 8 / 10, N(w.cuenta("madera")) + N(n));
+       VER(w.cuenta("ceniza") > 20, N(w.cuenta("ceniza")));
+     }},
+    {"las ondas recorren el tejido", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nPINTA neurona todo\nEXCITA 50 50 6");
+       auto encendidas = [&] {
+         int n = 0;
+         for (int y = 0; y < 120; y++)
+           for (int x = 0; x < 160; x++) n += (w.m->atomo(x, y) & 15) > 11;
+         return n;
+       };
+       w.pasa(0.4f);
+       const int a = encendidas();
+       w.pasa(0.6f);
+       const int b = encendidas();
+       VER(a > 20 && b > a, N(a) + N(b));  // el anillo crece
+       int borde = 0;
+       for (int k = 0; k < 40 && !borde; k++) {
+         w.pasa(0.25f);
+         for (int y = 0; y < 120; y++) borde += (w.m->atomo(3, y) & 15) > 11;
+       }
+       VER(borde > 0);  // y llega a la orilla
+     }},
+    {"una semilla brota y las plantas no lo llenan todo", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nPINTA tierra rect 0 80 100 100\nPINTA semilla puntos 60 0 60 100 78").pasa(30);
+       VER(w.cuenta("planta") > 3, N(w.cuenta("planta")));
+       VER(w.cuenta("planta") < 4000);
+     }},
+    {"la vida dura lo que se pide, junta o suelta", [] {
+       // El interior homogéneo va por otro camino del motor: los dos deben envejecer igual.
+       float medio[2];
+       for (int k = 0; k < 2; k++) {
+         Mundo w;
+         w.di("UNIVERSO \"a\"\nELEMENTO flujo solido c=#ff0000 vida=6>resto\nELEMENTO resto solido c=#00ff00");
+         w.di(k ? "PINTA flujo todo" : "PINTA flujo todo densidad=30");
+         const int n = w.cuenta("flujo");
+         float s = 0;
+         while (w.cuenta("flujo") > n / 2 && s < 20) w.pasa(0.25f), s += 0.25f;
+         medio[k] = s;
+       }
+       VER(medio[0] > 4 && medio[0] < 8, N(medio[0]));
+       VER(std::fabs(medio[0] - medio[1]) < 0.9f, N(medio[0]) + N(medio[1]));
+     }},
+    {"reacciones: probabilidad, límite y dirección", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nELEMENTO moho solido c=#00ff00\nPINTA moho circulo 50 50 3\nREACCION moho+vacio=moho+moho 100").pasa(4);
+       const int rapido = w.cuenta("moho");
+       Mundo z;
+       z.di("UNIVERSO \"a\"\nELEMENTO moho solido c=#00ff00\nPINTA moho circulo 50 50 3\nREACCION moho+vacio=moho+moho 10").pasa(4);
+       const int lento = z.cuenta("moho");
+       VER(rapido > lento * 3, N(rapido) + N(lento));
+       Mundo r;  // con max=1 crecen ramas, no una mancha
+       r.di("UNIVERSO \"a\"\nELEMENTO moho solido c=#00ff00\nPINTA moho circulo 50 50 1\nREACCION moho+vacio=moho+moho 100 max=1").pasa(12);
+       const int ramas = r.cuenta("moho");
+       VER(ramas > 100 && ramas < 160 * 120 * 7 / 10, N(ramas));
+       Mundo d;  // solo hacia arriba
+       d.di("UNIVERSO \"a\"\nELEMENTO moho solido c=#00ff00\nPINTA moho rect 0 80 100 82\nREACCION moho+vacio=moho+vacio 0\nREACCION moho+vacio=moho+moho 60 dir=arriba").pasa(6);
+       int bajo = 0;
+       for (int x = 0; x < 160; x++) bajo += w.m->atomo(x, 115) > 15 ? 0 : d.m->atomo(x, 115) > 15;
+       VER(bajo == 0, N(bajo));
+       VER(d.mediaEn("moho", false) < 70);
+     }},
+    {"comodines: el ácido disuelve sólidos", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nELEMENTO baba liquido c=#00ff00\nREACCION baba+solido=baba+vacio 20\nPINTA piedra rect 0 80 100 100\nPINTA baba rect 0 60 100 78");
+       const int n = w.cuenta("piedra");
+       w.pasa(15);
+       VER(w.cuenta("piedra") < n * 7 / 10, N(w.cuenta("piedra")) + N(n));
+     }},
+    {"peces en el agua, ovejas en tierra, pájaros en el aire", [] {
+       Mundo w(320, 240);
+       w.di("UNIVERSO \"a\"\nPINTA tierra terreno 60 6\nPINTA agua rect 0 70 100 100 sobre=todo\nCRIATURA pez 12\nCRIATURA pajaro 8\nCRIATURA oveja 4").pasa(20);
+       VER(w.seres("pez") == 12, N(w.seres("pez")));
+       VER(w.seres("pajaro") == 8);
+       VER(w.seres("oveja") == 4);
+       sinErrores(w);
+     }},
+    {"el tiburón caza", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nPINTA agua todo\nCRIATURA pez 30\nCRIATURA tiburon 3 vel=40").pasa(40);
+       VER(w.seres("pez") < 28, N(w.seres("pez")));
+     }},
+    {"mismo azar, mismo universo", [] {
+       u32 h[2];
+       for (int k = 0; k < 2; k++) {
+         Mundo w(160, 120, 300, 99);
+         w.di("UNIVERSO \"a\"\nPINTA tierra terreno 70 20\nPINTA lava circulo 50 30 10\nPINTA agua rect 0 80 100 100\nCRIATURA pez 8\nEMISOR humo 50 50 ritmo=30").pasa(10);
+         u32 v = 0;
+         for (int y = 0; y < 120; y++)
+           for (int x = 0; x < 160; x++) v = v * 31 + w.m->atomo(x, y);
+         h[k] = v;
+       }
+       VER(h[0] == h[1]);
+     }},
+    {"pantallas de todos los tamaños", [] {
+       const int T[][2] = {{128, 64}, {128, 128}, {128, 160}, {135, 240}, {240, 135}, {240, 240}, {170, 320}, {172, 320}, {320, 170}, {240, 320}, {320, 240}, {480, 320}, {97, 61}, {33, 200}};
+       for (auto& t : T) {
+         Mundo w(t[0], t[1]);
+         w.di("UNIVERSO \"tamaños\"\nCIELO #102040 #ffb080 estrellas=50\nPINTA tierra terreno 70 20\nPINTA lava circulo 50 80 10\nPINTA agua rect 0 85 100 100\nPINTA madera arbol 30 40\n"
+              "CRIATURA pajaro 5\nCRIATURA pez 5\nEMISOR humo 50 50 ritmo=30\nDI \"¿Cabe este texto en una pantalla pequeña? Debería partirse en renglones.\"\nPREGUNTA \"¿Seguimos?\" \"Sí\" \"No\"\nTIEMBLA 5 2");
+         for (int k = 0; k < 8; k++) w.pasa(0.4f).pinta(k & 1 ? 16 : 7);
+         w.di("ESPEJO xy").pinta(16).di("ESPEJO y").pinta(5);
+         sinErrores(w);
+       }
+     }},
+};
+
+// ================================================================ lenguaje
+static std::vector<Caso> GENESIS = {
+    {"UNIVERSO disuelve el anterior y teje el nuevo", [] {
+       Mundo w;
+       const char* s = "UNIVERSO \"Uno\"\nPINTA piedra todo\n";
+       w.m->encolar(s, (int)strlen(s));
+       w.pasa(6);
+       VER(!strcmp(w.m->nombreUniverso(), "Uno"), w.m->nombreUniverso());
+       VER(w.cuenta("piedra") == 160 * 120, N(w.cuenta("piedra")));
+       s = "UNIVERSO \"Dos\"\nPINTA agua rect 0 50 100 100\n";
+       w.m->encolar(s, (int)strlen(s));
+       w.pasa(0.4f);
+       VER(w.cuenta("piedra") > 0 && w.cuenta("piedra") < 160 * 120);  // a medio disolver
+       w.pasa(6);
+       VER(!strcmp(w.m->nombreUniverso(), "Dos"));
+       VER(w.cuenta("piedra") == 0 && w.cuenta("agua") > 8000);
+       VER(w.hay("Dos"));
+       VER(!w.m->ocupado());
+     }},
+    {"formas de PINTA", [] {
+       struct {
+         const char* s;
+         int lo, hi;
+       } C[] = {{"PINTA roca todo", 19200, 19200},
+                {"PINTA roca rect 25 25 75 75", 4500, 5100},
+                {"PINTA roca circulo 50 50 25", 2600, 3050},
+                {"PINTA roca elipse 50 50 40 20", 3300, 3900},
+                {"PINTA roca anillo 50 50 30 5", 900, 1700},
+                {"PINTA roca linea 0 0 100 100 2", 250, 700},
+                {"PINTA roca poligono 50 10 90 90 10 90", 5000, 7000},
+                {"PINTA roca triangulo 50 10 90 90 10 90", 5000, 7000},
+                {"PINTA roca terreno 70 20 40 5", 3500, 8000},
+                {"PINTA roca techo 20 20 40 5", 1500, 6000},
+                {"PINTA roca manchas 8 6", 300, 3000},
+                {"PINTA roca puntos 100", 70, 130},
+                {"PINTA roca puntos 100 0 0 10 10", 50, 130},
+                {"PINTA roca texto \"HOLA\" 50 50 30", 400, 3500},
+                {"PINTA roca \"HOLA\" 50 50 30", 400, 3500},
+                {"PINTA roca formula \"r<0.5\"", 2500, 3100},
+                {"PINTA roca formula \"sin(x*9)>0\"", 6000, 13000},
+                {"PINTA roca rect 0 0 100 100 densidad=50", 9000, 10200},
+                {"PINTA circulo roca 50 50 25", 2600, 3050},
+                {"PINTA roca circulo x=50 y=50 r=25", 2600, 3050},
+                {"PINTA roca 25 25 75 75", 4500, 5100}};
+       for (auto& c : C) {
+         Mundo w;
+         w.di("UNIVERSO \"a\"").di(c.s);
+         const int n = w.cuenta("roca");
+         comprueba(n >= c.lo && n <= c.hi, c.s, N(n));
+         sinErrores(w);
+       }
+     }},
+    {"PINTA sobre=, brotes y árboles", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nPINTA tierra rect 0 70 100 100\nPINTA hierba brotes 6 sobre=tierra");
+       VER(w.cuenta("hierba") > 60, N(w.cuenta("hierba")));
+       const int t = w.cuenta("tierra");
+       for (const char* tipo : {"redondo", "pino", "palmera"}) w.di((std::string("PINTA madera arbol 50 40 tipo=") + tipo).c_str());
+       VER(w.cuenta("madera") > 60 && w.cuenta("hojas") > 200, N(w.cuenta("madera")) + N(w.cuenta("hojas")));
+       VER(w.cuenta("tierra") == t);  // el paisaje no se muerde
+       w.di("PINTA oro circulo 50 85 5 sobre=tierra");
+       VER(w.cuenta("oro") > 50);
+       w.di("PINTA vacio rect 0 0 100 100");
+       VER(w.cuenta("tierra") + w.cuenta("oro") + w.cuenta("madera") == 0);
+       sinErrores(w);
+     }},
+    {"los líquidos rellenan, las bolsas excavan", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nPINTA roca todo\nPINTA lava circulo 50 50 15");
+       VER(w.cuenta("lava") > 800, N(w.cuenta("lava")));
+       Mundo z;
+       z.di("UNIVERSO \"a\"\nPINTA tierra rect 0 60 100 100\nPINTA agua rect 0 50 100 100");
+       VER(z.cuenta("tierra") > 7000 && z.cuenta("agua") > 1500, N(z.cuenta("tierra")) + N(z.cuenta("agua")));
+     }},
+    {"DIBUJA", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nDIBUJA 50 50 60 m=madera t=ladrillo \"..tt..|.tttt.|.mmmm.|.m..m.\"");
+       VER(w.cuenta("madera") > 100 && w.cuenta("ladrillo") > 100, N(w.cuenta("madera")) + N(w.cuenta("ladrillo")));
+       sinErrores(w);
+       w.di("DIBUJA 50 50 60 m=madera \"zz\"");
+       VER(w.errores.size() == 1);
+     }},
+    {"ELEMENTO con todas sus claves", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nELEMENTO magia liquido c=#ff00ff,#00ffff d=40 cae=4 fluye=8 espesa=20 resbala=50 vida=5>polvillo luz=6 brilla=5 temp=60 calor=300>vapor frio=-10>hielo\n"
+            "ELEMENTO polvillo polvo c=rosa,azul\nPINTA magia rect 20 20 80 40").pasa(9);
+       VER(w.cuenta("polvillo") > 100, N(w.cuenta("polvillo")));
+       w.di("ELEMENTO agua c=#ff0000");  // cambia solo el color del agua de la biblioteca
+       u8 rgb[3];
+       w.m->colorElem(w.m->buscaElem("agua", 4), rgb);
+       VER(rgb[0] > 150 && rgb[2] < 60, N(rgb[0]) + N(rgb[2]));
+       sinErrores(w);
+     }},
+    {"criaturas propias con dibujo, dieta y rastro", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nELEMENTO tinta solido c=#ffffff vida=3\nELEMENTO miga polvo c=#ffff00\nGRAVEDAD cero\nPINTA miga puntos 400\n"
+            "CRIATURA bicho 12 libre \"#.#|###|.#.\" c=#ff0000,#00ff00 vel=30 come=miga deja=tinta cria=4 tam=1.5 luz=2").pasa(12);
+       VER(w.cuenta("miga") < 380, N(w.cuenta("miga")));
+       VER(w.cuenta("tinta") > 20);
+       VER(w.seres("bicho") > 12, N(w.seres("bicho")));
+       sinErrores(w);
+     }},
+    {"ATRAE, NACE y QUITA de seres", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nCRIATURA uno 10 libre punto\nCRIATURA dos 10 libre punto\nATRAE uno dos 80\nATRAE dos uno -60\nNACE uno 5 20 20 5").pasa(3);
+       VER(w.seres("uno") == 15 && w.seres("dos") == 10, N(w.seres("uno")));
+       w.di("QUITA uno");
+       VER(w.seres("uno") == 0 && w.seres("dos") == 10);
+       sinErrores(w);
+     }},
+    {"EMISOR de materia y de seres", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nCRIATURA pajaro\nEMISOR arena 50+20*sin(t) 5 ritmo=80 vx=10 abre=20\nEMISOR pajaro 50 50 ritmo=2 dura=3").pasa(6);
+       VER(w.cuenta("arena") > 70 && w.cuenta("arena") < 130, N(w.cuenta("arena")));  // el ritmo se ajusta al tamaño: 80 por segundo son 20 aquí
+       const int n = w.seres("pajaro");
+       VER(n >= 4 && n <= 8, N(n));
+       sinErrores(w);
+     }},
+    {"FUERZA, VIENTO y FIGURA", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nGRAVEDAD cero\nELEMENTO bruma gas d=10 c=#ffffff\nPINTA bruma rect 0 0 30 100\nVIENTO 2 0").pasa(8);
+       VER(w.mediaEn("bruma", true) > 40, N(w.mediaEn("bruma", true)));
+       w.di("VIENTO no\nFUERZA \"-x\" \"-y\"").pasa(3);
+       w.di("FUERZA no\nCRIATURA chispita 60 libre punto vel=30\nFIGURA chispita \"r-0.5\"").pasa(6);
+       w.di("FIGURA chispita texto \"OLA\" 50 50 40").pasa(6);
+       w.di("FIGURA chispita no").pasa(1);
+       sinErrores(w);
+     }},
+    {"golpes: EXPLOTA, TIEMBLA, EXCITA, DESTELLO", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nPINTA arena rect 0 60 100 100").pasa(1);
+       const int n = w.cuenta("arena");
+       w.di("EXPLOTA 50 70 15\nTIEMBLA 8 2\nEXCITA 50 50 5\nDESTELLO #ffeecc");
+       w.pasa(0.2f);
+       VER(w.m->nParticulas() > 20, N(w.m->nParticulas()));  // la metralla vuela
+       w.pasa(8);
+       VER(w.cuenta("arena") > n * 7 / 10, N(w.cuenta("arena")) + N(n));
+       sinErrores(w);
+     }},
+    {"PREGUNTA: la respuesta vuelve", [] {
+       Mundo w(320, 240);
+       w.di("UNIVERSO \"a\"\nPREGUNTA \"¿Llueve?\" \"Sí\" \"No\"").pasa(1).pinta();
+       w.m->toque(80, 60, true), w.pasa(0.1f), w.m->toque(80, 60, false), w.pasa(0.1f);
+       VER(!w.hay("Sí"));  // tocar el paisaje no es contestar
+       w.m->toque(80, 225, true), w.pasa(0.1f), w.m->toque(80, 225, false), w.pasa(0.1f);
+       VER(w.hay("Sí"));
+       w.di("PREGUNTA \"¿Y ahora?\" \"A\" \"B\" \"C\"").pasa(0.5f);
+       w.m->toque(300, 225, true), w.pasa(0.1f), w.m->toque(300, 225, false), w.pasa(0.1f);
+       VER(w.hay("2C"));
+       w.di("PREGUNTA \"¿sin opciones?\"");
+       VER(!w.errores.empty());
+     }},
+    {"reflejos: CADA, TRAS, CUANDO, toque, SI, REPITE", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nCADA 0.5 HAZ PINTA arena puntos 10 0 0 100 5\nTRAS 3 HAZ PINTA oro circulo 50 50 5\nCUANDO arena>1 HAZ PINTA sal circulo 20 20 5\nCUANDO toque HAZ PINTA metal circulo tx ty 5\n"
+            "SI t<1 HAZ PINTA piedra circulo 80 80 4\nSI t>100 HAZ PINTA hielo todo\nREPITE 5 HAZ PINTA ladrillo circulo 10+i*20 90 2");
+       VER(w.cuenta("piedra") > 20 && w.cuenta("hielo") == 0);
+       VER(w.cuenta("ladrillo") > 40, N(w.cuenta("ladrillo")));
+       w.pasa(2);
+       VER(w.cuenta("oro") == 0);
+       VER(w.cuenta("arena") >= 25 && w.cuenta("arena") <= 45, N(w.cuenta("arena")));
+       w.pasa(12);
+       VER(w.cuenta("oro") > 20 && w.cuenta("sal") > 5, N(w.cuenta("oro")) + N(w.cuenta("sal")));
+       w.m->toque(120, 30, true), w.pasa(0.2f), w.m->toque(120, 30, false), w.pasa(0.2f);
+       VER(w.cuenta("metal") > 20, N(w.cuenta("metal")));
+       w.di("QUITA reglas");
+       const int n = w.cuenta("arena");
+       w.pasa(3);
+       VER(w.cuenta("arena") <= n + 1);
+       sinErrores(w);
+     }},
+    {"el dedo hace lo que se le pide", [] {
+       auto toca = [](Mundo& w) {
+         for (int k = 0; k < 20; k++) w.m->toque(60 + k, 40, true), w.pasa(0.05f);
+         w.m->toque(80, 40, false);
+         w.pasa(0.1f);
+       };
+       Mundo a;
+       a.di("UNIVERSO \"a\"\nDEDO arena 6"), toca(a);
+       VER(a.cuenta("arena") > 60, N(a.cuenta("arena")));
+       Mundo b;
+       b.di("UNIVERSO \"a\"\nPINTA piedra todo\nDEDO borra 6"), toca(b);
+       VER(b.cuenta("piedra") < 19000);
+       Mundo c;
+       c.di("UNIVERSO \"a\"\nDEDO nace pajaro"), toca(c);
+       VER(c.seres("pajaro") > 0);
+       Mundo d;
+       d.di("UNIVERSO \"a\"\nPINTA arena rect 0 30 100 100\nDEDO explota 8"), toca(d);
+       d.di("DEDO empuja 9"), toca(d), d.di("DEDO atrae"), toca(d), d.di("DEDO mueve"), toca(d), d.di("DEDO nada"), toca(d);
+       sinErrores(a), sinErrores(b), sinErrores(c), sinErrores(d);
+     }},
+    {"textos con datos vivos y hora", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nPINTA agua rect 0 50 100 100").pasa(1.2f);
+       w.di("DI \"Hay {agua}% de agua y son las {reloj}\"").pasa(0.1f);
+       VER(w.hay("50") && w.hay("21:47"), w.eventos.empty() ? std::string() : w.eventos.back());
+       w.di("TITULO \"Grande\" 2\nCALLA\nQUITA textos");
+       sinErrores(w);
+     }},
+    {"ESPEJO, BORDE, LUZ, CIELO y TEMPERATURA", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nESPEJO x\nESPEJO y\nESPEJO xy\nESPEJO no\nBORDE cerrado\nLUZ 10\nCIELO #001122 #334455 #667788 estrellas=99\nCIELO azul negro\nTEMPERATURA 50").pasa(4);
+       VER(std::fabs(w.m->signos().calor - 50) < 6, N(w.m->signos().calor));
+       sinErrores(w);
+     }},
+    {"quince materias y ni una más", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"");
+       for (int k = 0; k < 15; k++) w.di((std::string("ELEMENTO cosa") + (char)('a' + k) + " solido c=#ffffff").c_str());
+       sinErrores(w);
+       w.di("ELEMENTO sobra solido c=#ffffff");
+       VER(w.errores.size() == 1);
+       w.errores.clear();
+       w.di("QUITA cosaa\nELEMENTO cabe solido c=#ffffff");
+       sinErrores(w);
+     }},
+    {"los errores se explican", [] {
+       const char* C[][2] = {{"PINTAR_MAL agua", "no conozco la orden"}, {"PINTA agua cuadradoide", "no conozco la forma"}, {"ELEMENTO x solido colorin=3", "no conozco la clave"},
+                             {"REACCION a b", "a+b=c+d"},                {"PINTA cosarara todo", "sin definir"},            {"BORDE raro", "borde"},
+                             {"PINTA agua formula \"sin(\"", ""},        {"CADA 2", "HAZ"},                                 {"CRIATURA x forma=noexiste", "forma"}};
+       for (auto& c : C) {
+         Mundo w;
+         w.di("UNIVERSO \"a\"").di(c[0]);
+         comprueba(!w.errores.empty() && w.errores[0].find(c[1]) != std::string::npos, c[0], w.errores.empty() ? "ningún aviso" : w.errores[0]);
+       }
+     }},
+};
+
+// ================================================================ escritura descuidada
+static std::vector<Caso> TOLERA = {
+    {"mayúsculas, tildes, viñetas y adornos", [] {
+       const char* C[] = {"pinta AGUA rect 25 25 75 75",      "- PINTA agua rect 25 25 75 75",          "* PINTA agua rect 25 25 75 75",
+                          "1. PINTA agua rect 25 25 75 75",   "PINTA agua rectángulo 25 25 75 75",      "PINTA agua rect 25, 25, 75, 75",
+                          "2) PINTA agua rect 25 25 75 75",   "PINTA agua rect(25, 25, 75, 75)",       "PINTA agua rect (25,25) (75,75)",
+                          "PINTA agua rect 25% 25% 75% 75%",  "PINTA agua rect x0=25 y0=25 x1=75 y1=75", "PINTA agua rect 25 25 75 75 // el mar",
+                          "PINTA agua rect 25 25 75 75 # el mar", "Pinta  agua   rect 25 25 75 75.",     "PINTA agua rect (25 25 75 75)"};
+       for (const char* c : C) {
+         Mundo w;
+         w.di("UNIVERSO \"a\"").di(c);
+         const int n = w.cuenta("agua");
+         comprueba(n > 4400 && n < 5200, c, N(n) + (w.errores.empty() ? std::string() : w.errores[0]));
+       }
+     }},
+    {"flechas, dos puntos y comillas curiosas", [] {
+       Mundo w;
+       w.di("UNIVERSO «Prueba»\nREACCION agua + arena -> barro + vacio 100\nELEMENTO x solido c=#fff vida=2 -> humo\nPINTA agua rect 0 50 100 100\nPINTA arena rect 0 30 100 48").pasa(8);
+       VER(w.cuenta("barro") > 200, N(w.cuenta("barro")));
+       VER(!strcmp(w.m->nombreUniverso(), "Prueba"), w.m->nombreUniverso());
+       w.di("CUANDO agua<=100: PINTA oro circulo 50 10 5\nCADA 1: PINTA sal puntos 5\nCUANDO t > 1 y agua >= 1 HAZ DI “hola”").pasa(3);
+       VER(w.cuenta("oro") > 10 && w.cuenta("sal") > 3 && w.hay("hola"), N(w.cuenta("oro")) + N(w.cuenta("sal")));
+       sinErrores(w);
+       Mundo z;  // comparaciones encadenadas y con palabras
+       z.di("UNIVERSO \"a\"\nPINTA oro formula \"0.4<r<0.6\"\nPINTA sal formula \"x>0.8 and y<0 or x<-0.8 & y<0\"");
+       VER(z.cuenta("oro") > 2100 && z.cuenta("oro") < 2450, N(z.cuenta("oro")));  // un anillo: pi*(36²-24²)=2262
+       VER(z.cuenta("sal") > 3500 && z.cuenta("sal") < 4100, N(z.cuenta("sal")));
+       sinErrores(z);
+     }},
+    {"bloques de código y texto suelto alrededor", [] {
+       Mundo w;
+       w.di("```genesis\nUNIVERSO \"a\"\nPINTA agua todo\n```");
+       VER(w.cuenta("agua") == 19200);
+       sinErrores(w);
+     }},
+    {"varias órdenes en una línea", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"; PINTA agua rect 0 50 100 100; PINTA arena circulo 50 20 8; DI \"uno; dos\"");
+       VER(w.cuenta("agua") > 9000 && w.cuenta("arena") > 100);
+       VER(w.hay("uno; dos"));
+       sinErrores(w);
+     }},
+    {"el texto llega a trozos, partido por cualquier sitio", [] {
+       const std::string s = "UNIVERSO \"A trocitos\"\nCIELO #102030 #405060\nPINTA arena terreno 70 10\nPINTA agua rect 0 60 100 100\nCRIATURA pez 6\nDI \"Llegó entero, ¿no?\"\n";
+       for (int tr : {1, 2, 3, 7}) {
+         Mundo w;
+         size_t k = 0;
+         for (int v = 0; v < 4000 && (k < s.size() || w.m->ocupado()); v++) {
+           const int n = (int)std::min((size_t)tr, s.size() - k);
+           if (n) k += w.m->encolar(s.c_str() + k, n);
+           w.pasa(1.0f / TPS);
+         }
+         VER(k == s.size());
+         VER(w.cuenta("agua") > 700 && w.seres("pez") == 6 && w.hay("Llegó entero"), N(tr) + N(w.cuenta("agua")) + N(w.seres("pez")));
+         sinErrores(w);
+       }
+     }},
+    {"la cola llena avisa y no pierde nada", [] {
+       Mundo w;
+       std::string s = "UNIVERSO \"a\"\n";
+       for (int k = 0; k < 400; k++) s += "PINTA oro puntos 1\n";
+       size_t k = 0;
+       int vueltas = 0;
+       while ((k < s.size() || w.m->ocupado()) && vueltas++ < 20000) {
+         if (k < s.size()) k += w.m->encolar(s.c_str() + k, (int)(s.size() - k));
+         w.pasa(1.0f / TPS);
+       }
+       VER(k == s.size() && w.cuenta("oro") > 380, N(w.cuenta("oro")));
+     }},
+};
+
+// ================================================================ bombardeo
+static std::string lee(const char* p) {
+  std::string s;
+  if (FILE* f = fopen(p, "rb")) {
+    char b[4096];
+    size_t n;
+    while ((n = fread(b, 1, sizeof b, f)) > 0) s.append(b, n);
+    fclose(f);
+  }
+  return s;
+}
+static int bombardeo(u32 semilla, double segundos, int c, char** v) {
+  Azar z;
+  z.semilla(semilla * 7919 + 17);
+  static const char* const PIEZAS[] = {
+      "UNIVERSO", "CIELO", "LUZ", "TEMPERATURA", "BORDE", "ESPEJO", "GRAVEDAD", "ELEMENTO", "REACCION", "CRIATURA", "ATRAE", "NACE", "PINTA", "DIBUJA", "EMISOR", "FUERZA", "VIENTO", "FIGURA",
+      "EXPLOTA", "TIEMBLA", "EXCITA", "DESTELLO", "DI", "TITULO", "PREGUNTA", "CALLA", "PAUSA", "DEDO", "QUITA", "CADA", "TRAS", "CUANDO", "SI", "REPITE", "HAZ", "toque", "agua", "lava", "fuego",
+      "arena", "madera", "neurona", "nuevo", "vacio", "pez", "pajaro", "oveja", "bicho", "tiburon", "solido", "polvo", "liquido", "gas", "todo", "rect", "circulo", "anillo", "poligono", "terreno",
+      "techo", "manchas", "puntos", "texto", "formula", "brotes", "arbol", "\"HOLA\"", "\"¿qué? {agua} {reloj}\"", "\"sin(x*9+t)\"", "\"r-0.5\"", "\"..#|###\"", "\"", "50", "-20", "1e9", "99999999",
+      "0", "0.5", "x=50", "y=1/0", "r=30", "c=#ff00aa,#123", "c=azul", "vida=2>humo", "vida=0.01>agua", "luz=9", "pulso=8", "d=0", "d=100", "cae=8", "fluye=12", "calor=10>vapor", "frio=50>hielo",
+      "temp=4000", "temp=-270", "deja=lava", "come=todo", "caza=pez", "muere=fuego", "en=agua", "forma=nave", "tam=8", "tam=0.2", "hambre=1", "cria=1", "vida=1", "max=1", "dir=arriba", "ritmo=4000",
+      "abre=400", "vx=400", "vy=-400", "ancho=200", "dura=1", "sobre=todo", "sobre=agua", "densidad=3", "abierto", "envuelve", "xy", "centro", "fuera", "cero", "arriba", "33", "agua+fuego=vapor+humo",
+      "lava+todo=lava+lava", "nuevo+vacio=nuevo+nuevo", "fuego+solido=fuego+fuego", "100", "rnd(100)", "50+40*sin(t)", "i*7", "t>1", "agua<50", "m=madera", "t=lava", "\"mm|tt\"", "reglas", "criaturas",
+      "nace", "borra", "explota", ";", ">", "=", "+", "->", "(", ")", "{", "}", "#", "//", "ñ", "«", "»", "\t", "0x10", "%", "..", ",", ":"};
+  std::vector<std::string> obras;
+  for (int k = 0; k < c; k++) obras.push_back(lee(v[k]));
+  const int T[][2] = {{160, 120}, {128, 64}, {97, 61}, {135, 240}, {320, 240}, {64, 48}};
+  const auto fin = std::chrono::steady_clock::now() + std::chrono::duration<double>(segundos);
+  long lineas = 0, mundos = 0, pasos = 0;
+  while (std::chrono::steady_clock::now() < fin) {
+    const auto& t = T[z.hasta(6)];
+    Mundo w(t[0], t[1], 40 + z.hasta(200), z.sig());
+    mundos++;
+    for (int q = 0; q < 60; q++) {
+      std::string s;
+      const int tipo = z.hasta(10);
+      if (tipo < 5) {  // palabras del idioma en cualquier orden
+        const int n = 1 + z.hasta(9);
+        for (int k = 0; k < n; k++) s += PIEZAS[z.hasta(sizeof PIEZAS / sizeof *PIEZAS)], s += z.hasta(12) ? " " : "";
+      } else if (tipo < 9 && !obras.empty()) {  // un trozo de universo bueno, estropeado
+        const std::string& o = obras[z.hasta((int)obras.size())];
+        if (o.empty()) continue;
+        size_t a = z.hasta((int)o.size());
+        while (a && o[a - 1] != '\n') a--;
+        s = o.substr(a, 40 + z.hasta(400));
+        for (int k = z.hasta(4); k > 0 && !s.empty(); k--) {
+          const int p = z.hasta((int)s.size());
+          switch (z.hasta(4)) {
+            case 0: s[p] = (char)z.hasta(256); break;
+            case 1: s.erase(p, 1 + z.hasta(8)); break;
+            case 2: s.insert(p, PIEZAS[z.hasta(sizeof PIEZAS / sizeof *PIEZAS)]); break;
+            default: s[p] = (char)('0' + z.hasta(10));
+          }
+        }
+      } else {  // ruido puro
+        for (int k = z.hasta(300); k > 0; k--) s += (char)(1 + z.hasta(255));
+      }
+      lineas++;
+      if (z.hasta(3)) {
+        s += '\n';
+        w.m->encolar(s.c_str(), (int)s.size());
+      } else {
+        for (char& ch : s)
+          if (!ch) ch = ' ';
+        w.m->linea(s.c_str());
+      }
+      if (!z.hasta(4)) w.m->toque(z.hasta(t[0] + 40) - 20, z.hasta(t[1] + 40) - 20, z.hasta(3) != 0);
+      for (int k = z.hasta(14); k > 0; k--) w.m->tick(), pasos++;
+      if (!z.hasta(6)) w.pinta(1 + z.hasta(24));
+      if (!z.hasta(40)) w.m->vaciaCola();
+      w.recoge();
+      // Pase lo que pase, el marco de la pantalla sigue intacto y el recuento, en su sitio.
+      const int S = w.m->zancada();
+      const u8* g = w.m->atomos();
+      bool marco = true;
+      for (int x = 0; x < t[0]; x++) marco &= g[x + 4] == BORDE && g[(t[1] + 1) * S + x + 4] == BORDE;
+      for (int y = 1; y <= t[1]; y++) marco &= g[y * S + 3] == BORDE && g[y * S + 4 + t[0]] == BORDE;
+      if (!marco) {
+        printf("  FALLA: marco roto con semilla %u tras: %s\n", semilla, s.c_str());
+        return 1;
+      }
+    }
+  }
+  printf("bombardeo %u: %ld mundos, %ld textos, %ld pasos, sin fallos\n", semilla, mundos, lineas, pasos);
+  return 0;
+}
+
+int main(int c, char** v) {
+  if (c > 3 && !strcmp(v[1], "bombardeo")) return bombardeo((u32)atoi(v[2]), atof(v[3]), c - 4, v + 4);
+  const std::string que = c > 1 ? v[1] : "todo";
+  const int parte = c > 2 ? atoi(v[2]) : 0, partes = c > 3 ? atoi(v[3]) : 1;
+  int n = 0;
+  for (auto& g : {std::make_pair("fisica", &FISICA), std::make_pair("genesis", &GENESIS), std::make_pair("tolera", &TOLERA)}) {
+    if (que != "todo" && que != g.first) continue;
+    for (auto& k : *g.second) {
+      if (n++ % partes != parte) continue;
+      actual = k.nombre;
+      const int antes = fallos;
+      k.f();
+      printf("%s  %s: %s\n", fallos == antes ? "bien " : "MAL  ", g.first, k.nombre);
+      fflush(stdout);
+    }
+  }
+  printf("%d comprobaciones, %d fallos\n", hechas, fallos);
+  return fallos ? 1 : 0;
+}

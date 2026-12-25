@@ -1,0 +1,15 @@
+UNIVERSO "Aldea bajo la nieve"
+CIELO #0d1530 #27365e #5b6b8f estrellas=30
+LUZ 60
+TEMPERATURA -6
+PINTA tierra terreno 80 8
+PINTA nieve brotes 2 densidad=95 sobre=tierra
+DIBUJA 30 68 30 l=ladrillo t=madera v=luzcalida "..ttt..|.ttttt.|ttttttt|.lllll.|.lvlvl.|.lllll."
+ELEMENTO luzcalida solido c=#ffe9a0,#ffb63a luz=6
+DIBUJA 66 70 24 l=ladrillo t=madera v=luzcalida "..tt..|.tttt.|tttttt|.llll.|.lvvl.|.llll."
+PINTA madera arbol 48 32 hojas=nieve
+PINTA madera arbol 90 26 hojas=nieve
+EMISOR nieve 50 0 ritmo=70 ancho=110
+EMISOR humo 27 53 ritmo=14
+VIENTO 0.15 0
+CRIATURA persona 3

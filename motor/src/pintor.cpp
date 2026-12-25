@@ -1,10 +1,14 @@
 // Demiurgo · pintor.cpp — convierte átomos, luz, criaturas y palabras en píxeles.
 //
-// Se pinta fila a fila (el ESP32 no tiene RAM para un fotograma entero) con
-// enteros: la luz se interpola entre bloques y el color se trama a 16 bits con una
-// matriz de Bayer, así que los degradados no hacen escalones en una pantalla SPI.
+// Se pinta fila a fila (el ESP32 no tiene RAM para un fotograma entero) con enteros:
+// la luz se interpola entre bloques y el cielo se trama a 16 bits con una matriz de
+// Bayer, así que los degradados no hacen escalones en una pantalla SPI. La materia no
+// necesita trama: el grano de cada átomo ya hace ese trabajo.
 #include "motor.h"
 #include "fuente.h"
+
+// En el ESP32 los pinceles también van a la RAM rápida, cada uno por separado.
+#define PINCEL CALIENTE __attribute__((noinline))
 
 namespace demiurgo {
 
@@ -12,36 +16,47 @@ static const u8 BAYER[16] = {0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 
 
 // ---------------------------------------------------------------- paleta
 void Motor::calculaLut() {
+  float m = 60;
+  for (int c = 0; c < 3; c++) m = mayor(m, cielo[1][c]);
+  for (int c = 0; c < 3; c++) tinte[c] = (int)(256.0f * (0.78f + 0.22f * cielo[1][c] / m));
+  bool olas_ = false;
   for (int id = 1; id < MAX_ELEM; id++) {
     const Elem& e = elem[id];
     if (!e.usado) continue;
     const bool vive = e.vidaP || e.pulso;
     const int ult = mayor(e.nCol - 1, 0);
+    const bool olas = e.tipo == LIQUIDO && e.brilla;
+    olas_ |= olas;
     for (int n = 0; n < 16; n++) {
-      const float u = (float)((vive ? 15 - n : n) * ult) * (1.0f / 15.0f);
+      float u = (float)(vive ? 15 - n : n) * (1.0f / 15.0f);
+      if (vive) u *= 0.55f + 0.45f * u;  // lo recién nacido brilla un buen rato antes de apagarse
+      float k = ult ? 1.0f : vive ? 1.0f - 0.6f * u : 0.84f + 0.3f * u;  // un solo color también tiene grano
+      u *= ult;
       const int a = menor((int)u, mayor(ult - 1, 0)), b = menor(a + 1, ult);
       const float f = u - a;
-      float k = 1;
-      if (e.brilla) k += e.brilla * 0.026f * senoVueltas(t * 0.45f + n * 0.381966f);
-      u32 v = 0;
+      if (e.brilla) k *= 1 + e.brilla * 0.026f * senoVueltas(t * 0.45f + n * 0.381966f);
+      const bool emite = e.luz && !(e.pulso && n < 3);
+      u32 v = emite ? L_EMITE : 0;
       for (int q = 0; q < 3; q++) {
-        const float c = (e.col[a][q] + (e.col[b][q] - e.col[a][q]) * f) * k;
-        v |= (u32)entre((int)c, 0, 255) << (8 * q);
+        const float c = (e.col[a][q] + (e.col[b][q] - e.col[a][q]) * f) * k * (emite ? 1.0f : tinte[q] * (1.0f / 256.0f));
+        const int tope = e.tipo == GAS ? 247 : emite ? 255 : 251;  // deja sitio para redondear y tramar
+        v |= (u32)entre((int)c, 0, tope) << (8 * q);
       }
-      if (e.luz && !(e.pulso && n < 3)) v |= L_EMITE;
       if (e.tipo == GAS) {
-        const int alfa = e.luz ? 26 + n * 4 : e.vidaP ? 8 + n * 3 : 34;
+        const int alfa = e.luz ? 26 + n * 4 : e.vidaP ? 7 + n * 2 : 34;
         v |= L_GAS | (u32)menor(alfa, 63) << 24;
-      } else if (e.tipo == LIQUIDO && e.brilla) {
-        v |= (u32)menor(63, e.brilla * 5) << 24;  // fuerza de las olas de luz
+      } else if (olas) {
+        v |= (u32)menor(63, 12 + e.brilla * 5) << 24;  // fuerza de las olas de luz
       }
       lut[id << 4 | n] = v;
     }
   }
+  hayOlas = olas_;
 }
 
 // ---------------------------------------------------------------- átomos y cielo
 void Motor::pintar(int y0, int filas, u16* d, bool inv) {
+  filaLista = -1;
   if (espejo & 2) {
     const int na = entre((h + 1) / 2 - y0, 0, filas);
     if (na) pintaFranja(y0, na, d, inv, false);
@@ -62,122 +77,249 @@ void Motor::pintaFranja(int y0, int filas, u16* d, bool inv, bool vuelta) {
     }
 }
 
-// Unidades: la luz va en 1/4096 (4096 = plena); el cielo en 8.8; la salida en 8.4,
-// que es lo que necesita el tramado para repartir el error entre 16 niveles.
-CALIENTE void Motor::pintaFila(int y, u16* d, bool inv) {
-  constexpr int TOPE = 3975, TOPE_G = 4035;  // el blanco, ya con el tramado, no desborda
-  int* F = filaL + 6;
-  {
-    const int py = 2 * y + 1 - LADO, fy = py & 15;
-    const int ba = entre(py >> 4, 0, nby - 1), bb = entre((py >> 4) + 1, 0, nby - 1);
-    const float v = h > 1 ? 2.0f * y / (h - 1) : 0;
-    const int tr = v >= 1 ? 1 : 0;
-    int base[3], tinte[3];
-    float m = 60;
-    for (int c = 0; c < 3; c++) m = mayor(m, cielo[1][c]);
-    for (int c = 0; c < 3; c++) {
-      base[c] = (int)((cielo[tr][c] + (cielo[tr + 1][c] - cielo[tr][c]) * (v - tr)) * 256.0f);
-      tinte[c] = (int)(256.0f * (0.78f + 0.22f * cielo[1][c] / m));
-    }
-    const int amb = (int)(entre(ambiente, 0.0f, 1.0f) * 256.0f);
-    const u16 *la = luz + ba * nbx * 3, *lb = luz + bb * nbx * 3;
-    const u8 *ca = cieloA + ba * nbx, *cb = cieloA + bb * nbx;
-    for (int bx = 0; bx < nbx; bx++) {
-      const int A = amb * (1024 + ((ca[bx] * (16 - fy) + cb[bx] * fy) * 193 >> 8)) >> 8;
-      for (int c = 0; c < 3; c++) {
-        const int L = la[bx * 3 + c] * (16 - fy) + lb[bx * 3 + c] * fy;
-        F[bx * 6 + c] = (A * tinte[c] >> 8) + L;
-        F[bx * 6 + 3 + c] = menor(base[c] + L * 4, c == 1 ? TOPE_G * 16 : TOPE * 16);
-      }
-    }
-    for (int c = 0; c < 6; c++) F[c - 6] = F[c], F[nbx * 6 + c] = F[(nbx - 1) * 6 + c];
+// Luz y cielo de una pareja de filas. Hay un nodo en el centro de cada bloque y uno de
+// más a cada lado:
+//   0     luz que le llega del cielo, en 1/4096
+//   1..3  luz total de cada color, en 1/4096
+//   4, 5  cielo que se ve detrás, en 8.8: rojo (mitad baja) y azul (mitad alta); verde
+//   6     ¿le llega luz de algo encendido?
+constexpr int NODO = 7;
+void Motor::preparaFila(int y) {
+  constexpr int TOPE = 248 * 256, TOPE_G = 252 * 256;  // el blanco, ya con el tramado, no desborda
+  y &= ~1;
+  const int py = 2 * y + 2 - LADO, fy = py & 15, fx_ = 16 - fy;
+  const int ba = entre(py >> 4, 0, nby - 1), bb = entre((py >> 4) + 1, 0, nby - 1);
+  const float v = h > 1 ? 2.0f * y / (h - 1) : 0;
+  const int tr = v >= 1 ? 1 : 0;
+  int base[3], sinTinte[3];
+  for (int c = 0; c < 3; c++) {
+    base[c] = menor((int)((cielo[tr][c] + (cielo[tr + 1][c] - cielo[tr][c]) * menor(v - tr, 1.0f)) * 256.0f), c == 1 ? TOPE_G : TOPE);
+    sinTinte[c] = 65536 / tinte[c];  // la luz de la lava no la tiñe el cielo
   }
+  cieloRB = (u32)base[2] << 16 | (u32)base[0];
+  cieloG = (u32)base[1];
+  const int amb = luzAmbiente();
+  const u8 *la = luz + ba * nbx * 3, *lb = luz + bb * nbx * 3, *ca = cieloA + ba * nbx, *cb = cieloA + bb * nbx;
+  int* F = filaL + NODO;
+  for (int bx = 0; bx < nbx; bx++, la += 3, lb += 3, F += NODO) {
+    const int A = amb * (1700 + ((ca[bx] * fx_ + cb[bx] * fy) * 150 >> 8)) >> 8;  // a cubierto queda un 40 %
+    const int R = (la[0] * fx_ + lb[0] * fy) * 2, G = (la[1] * fx_ + lb[1] * fy) * 2, Z = (la[2] * fx_ + lb[2] * fy) * 2;
+    const int alta = mayor(mayor(R, G), Z);
+    F[0] = A;
+    F[6] = alta > 40;
+    if (!F[6]) {
+      F[1] = F[2] = F[3] = A;
+      F[4] = (int)cieloRB;
+      F[5] = (int)cieloG;
+      continue;
+    }
+    F[1] = A + (R * sinTinte[0] >> 8);
+    F[2] = A + (G * sinTinte[1] >> 8);
+    F[3] = A + (Z * sinTinte[2] >> 8);
+    // El halo en el cielo crece deprisa y se frena: brilla sin quemar ni perder el tono.
+    const u32 k = 13500u * 256u / (u32)(alta + 4200);
+    F[4] = (int)((u32)menor(base[2] + (int)((u32)Z * k >> 8), TOPE) << 16 | (u32)menor(base[0] + (int)((u32)R * k >> 8), TOPE));
+    F[5] = menor(base[1] + (int)((u32)G * k >> 8), TOPE_G);
+  }
+  F = filaL + NODO;
+  for (int c = 0; c < NODO; c++) F[c - NODO] = F[c], F[nbx * NODO + c] = F[(nbx - 1) * NODO + c];
+  if (hayOlas) {
+    const int o1 = (int)(t * 15) + y * 6, o2 = (int)(t * 11) - y * 5;
+    for (int x = 0; x < 72; x++) {
+      const int q = (x * 2 + o1) & 63, z = (x * 3 + o2) & 63;
+      ola[x] = (i8)((q < 32 ? q : 63 - q) + (z < 32 ? z : 63 - z) - 31);  // -31..31
+    }
+  }
+  filaLista = y;
+}
 
-  const u8* f = g + idx(0, y) + sacudeX;
-  const u8* bay = BAYER + (y & 3) * 4;
-  const u8* ang = gAng + (y >> 3) * nbx;
-  const bool orilla = y == 0 || y == h - 1;
-  const u32 densos = mascDensos;
-  const int o1 = (int)(t * 15) + y * 6, o2 = (int)(t * 11) - y * 5;
-  int x = 0;
-  for (int col = -1; x < w; col++) {
-    const int *A = F + col * 6, *B = A + 6;
-    int n = col < 0 ? 4 : 8;
-    if (x + n > w) n = w - x;
-    int sr = A[3] * 16 + (B[3] - A[3]), sg = A[4] * 16 + (B[4] - A[4]), sb = A[5] * 16 + (B[5] - A[5]);
-    const int dsr = 2 * (B[3] - A[3]), dsg = 2 * (B[4] - A[4]), dsb = 2 * (B[5] - A[5]);
-    if (n == 8 && !((size_t)(f + x) & 3)) {  // ocho vacíos seguidos: solo cielo
-      const u32a* p = (const u32a*)(f + x);
-      if (!((p[0] | p[1]) & 0xF0F0F0F0u)) {
-        for (int k = 0; k < 8; k++, x++) {
-          const int bz = bay[x & 3];
-          u32 v = (u32)((sr >> 8) + bz * 8) >> 7 << 11 | (u32)((sg >> 8) + bz * 4) >> 6 << 5 | (u32)((sb >> 8) + bz * 8) >> 7;
-          d[x] = (u16)(inv ? (v << 8 | v >> 8) : v);
-          sr += dsr;
-          sg += dsg;
-          sb += dsb;
-        }
+// --- Pinceles: funciones pequeñas para que el compilador tenga registros de sobra.
+// El rojo y el azul viajan juntos en un entero (mitad baja y mitad alta, en 8.8), así
+// que cada multiplicación hace dos trabajos.
+struct Brocha {
+  const u32* paleta;
+  const i8* ola;
+  u32 densos;
+  int giro;            // 8 si la pantalla quiere los bytes cambiados
+  u32 rb, gg;          // el cielo de la fila, si no hay luces
+  u32 Drb[4], Dg[4];   // la trama de Bayer de la fila
+  u16 liso[4];         // el cielo sin luces, ya tramado
+};
+constexpr u32 ALTOS = 0xF0F0F0F0u, UNOS = 0x01010101u, RB = 0x00FF00FFu;
+constexpr u32 MEDIO_RB = 0x04000400u, MEDIO_G = 0x200u;  // medio escalón, para redondear
+constexpr u32 EMITE = 0x80000000u, GASEOSO = 0x40000000u;
+
+static inline u16 pixel(u32 rb, u32 gg, int giro) {
+  const u32 v = (rb & 0xF800u) | rb >> 27 | (gg >> 5 & 0x7E0u);
+  return (u16)((v | v << 16) >> giro);
+}
+static inline u16 directo(u32 L, int giro) {
+  const u32 v = (L & 0xF8u) << 8 | (L >> 19 & 31u) | (L >> 5 & 0x7E0u);
+  return (u16)((v | v << 16) >> giro);
+}
+static inline u32 ondea(const u32* tono, u32 c, int ola, u32 L) {  // la luz ondula dentro del agua: corre por la paleta
+  return tono[entre((int)(c & 15) + (ola * (int)(L >> 24 & 63) >> 7), 0, 15)];
+}
+
+// Ocho átomos iguales, sin orilla a la vista, con luz blanca.
+PINCEL static void llenoBlanco(const u32* tono, const u8* f, u16* d, int V, int dV, const i8* ola, int giro) {
+  if (ola) {
+    const u32 L0 = tono[0];
+    for (int k = 0; k < 8; k++, V += dV) {
+      const u32 L = ondea(tono, f[k], ola[k], L0), v = (u32)V >> 8;
+      d[k] = pixel((L & RB) * v + MEDIO_RB, (L >> 8 & 255) * v + MEDIO_G, giro);
+    }
+  } else {
+    for (int k = 0; k < 8; k++, V += dV) {
+      const u32 L = tono[f[k] & 15], v = (u32)V >> 8;
+      d[k] = pixel((L & RB) * v + MEDIO_RB, (L >> 8 & 255) * v + MEDIO_G, giro);
+    }
+  }
+}
+// Lo mismo con luces de colores cerca, o cuando son ellos los que brillan.
+PINCEL static void llenoColor(const u32* tono, const u8* f, u16* d, const int* A, const int* B, const i8* ola, int giro) {
+  const int dr = (B[1] - A[1]) * 2, dg = (B[2] - A[2]) * 2, db = (B[3] - A[3]) * 2;
+  int Vr = A[1] * 16 + dr / 2, Vg = A[2] * 16 + dg / 2, Vb = A[3] * 16 + db / 2;
+  for (int k = 0; k < 8; k++, Vr += dr, Vg += dg, Vb += db) {
+    const u32 L = ola ? ondea(tono, f[k], ola[k], tono[0]) : tono[f[k] & 15];
+    if (L & EMITE) {
+      d[k] = directo(L, giro);
+      continue;
+    }
+    const u32 r = menor((L & 255) * ((u32)Vr >> 8), (u32)63231), b = menor((L >> 16 & 255) * ((u32)Vb >> 8), (u32)63231);
+    const u32 q = menor((L >> 8 & 255) * ((u32)Vg >> 8), (u32)64255);
+    d[k] = pixel((r | b << 16) + MEDIO_RB, q + MEDIO_G, giro);
+  }
+}
+
+// Un átomo cualquiera sobre un cielo cualquiera. r y q traen su color ya iluminado.
+static inline u16 posa(const Brocha& z, u32 L, u32 r, u32 q, u32 rb, u32 gg, int tr, bool filo) {
+  if (L & GASEOSO) {  // translúcido: deja ver el cielo que tiene detrás
+    const u32 alfa = L >> 24 & 63, resto = 64 - alfa;
+    r = ((r >> 8 & RB) * alfa + (rb >> 8 & RB) * resto) << 2;
+    q = ((q >> 8) * alfa + (gg >> 8) * resto) << 2;
+    return pixel(r + z.Drb[tr], q + z.Dg[tr], z.giro);
+  }
+  if (filo) {  // filo de luz en la superficie
+    const u32 lr = r & 0xFFFFu, lb = r >> 16;
+    r = menor(lr + (lr >> 1), (u32)63231) | menor(lb + (lb >> 1), (u32)63231) << 16;
+    q = menor(q + (q >> 1), (u32)64255);
+  }
+  return pixel(r + MEDIO_RB, q + MEDIO_G, z.giro);
+}
+
+// Átomos distintos, uno a uno, con luz blanca. `arr` lleva al vecino de arriba (contra la
+// gravedad): si no es denso, el átomo es superficie.
+PINCEL static void mixtoBlanco(const Brocha& z, const u8* f, u16* d, int x, int fin, int V, int dV, int arr) {
+  const u32* const paleta = z.paleta;
+  for (; x < fin; x++, f++, d++, V += dV) {
+    const u32 c = *f;
+    if (c < 16) {
+      *d = z.liso[x & 3];
+      continue;
+    }
+    u32 L = paleta[c];
+    if (L >> 24) {
+      if ((L >> 24 & 63) && !(L & GASEOSO)) L = ondea(paleta + (c & 0xF0u), c, z.ola[x & 63], L);
+      if ((L & (EMITE | GASEOSO)) == EMITE) {
+        *d = directo(L, z.giro);
         continue;
       }
     }
-    int vr = A[0] * 16 + (B[0] - A[0]), vg = A[1] * 16 + (B[1] - A[1]), vb = A[2] * 16 + (B[2] - A[2]);
-    const int dvr = 2 * (B[0] - A[0]), dvg = 2 * (B[1] - A[1]), dvb = 2 * (B[2] - A[2]);
-    // El vecino de "arriba" (contra la gravedad) decide qué átomos son superficie.
-    const int arr = orilla ? 0 : desp[(((ang[menor(x >> 3, nbx - 1)] + 16) >> 5) + 4) & 7];
-    for (int k = 0; k < n; k++, x++) {
-      const u8 c = f[x];
-      const int bz = bay[x & 3];
-      int r = sr >> 8, gg = sg >> 8, b = sb >> 8;
-      if (c > 15) {
-        const u32 L = lut[c];
-        int cr = L & 255, cg = L >> 8 & 255, cb = L >> 16 & 255;
-        const int extra = L >> 24 & 63;
-        if (L & L_EMITE) {
-          cr <<= 4;
-          cg <<= 4;
-          cb <<= 4;
-        } else {
-          int m = 4;
-          if (densos >> (c >> 4) & 1) {
-            if (!(densos >> (f[x + arr] >> 4) & 1)) m = 6;  // filo de luz en la superficie
-          }
-          if (extra && !(L & L_GAS)) {  // luz que ondula dentro del agua
-            const int q = (x * 2 + o1) & 63, z = (x * 3 + o2) & 63;
-            const int ola = (q < 32 ? q : 63 - q) + (z < 32 ? z : 63 - z) - 31;  // -31..31
-            const int k2 = 256 + (ola * extra >> 3);
-            cr = cr * k2 >> 8;
-            cg = cg * k2 >> 8;
-            cb = cb * k2 >> 8;
-          }
-          cr = cr * (vr >> 4) >> 10;
-          cg = cg * (vg >> 4) >> 10;
-          cb = cb * (vb >> 4) >> 10;
-          cr = cr * m;
-          cg = cg * m;
-          cb = cb * m;
-        }
-        if (L & L_GAS) {
-          r += (cr - r) * extra >> 6;
-          gg += (cg - gg) * extra >> 6;
-          b += (cb - b) * extra >> 6;
-        } else {
-          r = cr;
-          gg = cg;
-          b = cb;
-        }
-        r = menor(r, TOPE);
-        gg = menor(gg, TOPE_G);
-        b = menor(b, TOPE);
-      }
-      u32 v = (u32)(r + bz * 8) >> 7 << 11 | (u32)(gg + bz * 4) >> 6 << 5 | (u32)(b + bz * 8) >> 7;
-      d[x] = (u16)(inv ? (v << 8 | v >> 8) : v);
-      sr += dsr;
-      sg += dsg;
-      sb += dsb;
-      vr += dvr;
-      vg += dvg;
-      vb += dvb;
+    const u32 v = L & EMITE ? 256u : (u32)V >> 8;
+    *d = posa(z, L, (L & RB) * v, (L >> 8 & 255) * v, z.rb, z.gg, x & 3, !(z.densos >> (f[arr] >> 4) & 1));
+  }
+}
+// Y con luces de colores: la luz y el cielo cambian en cada píxel. n = píxeles del bloque
+// que quedan a la izquierda de la pantalla.
+PINCEL static void mixtoColor(const Brocha& z, const u8* f, u16* d, int x, int fin, const int* A, const int* B, int n, int arr) {
+  const u32* const paleta = z.paleta;
+  const int r0 = A[4] & 0xFFFF, b0 = (int)((u32)A[4] >> 16), dr = (B[4] & 0xFFFF) - r0, db = (int)((u32)B[4] >> 16) - b0, dg = B[5] - A[5];
+  const u32 drb = ((u32)(db >> 3) << 16) + (u32)(dr >> 3), dgg = (u32)(dg >> 3);
+  const u32 rb0 = ((u32)(b0 + (db >> 4)) << 16) + (u32)(r0 + (dr >> 4)), gg0 = (u32)(A[5] + (dg >> 4));
+  for (; x < fin; x++, f++, d++, n++) {
+    const u32 c = *f;
+    if (c < 16) {
+      *d = pixel(rb0 + drb * (u32)n + z.Drb[x & 3], gg0 + dgg * (u32)n + z.Dg[x & 3], z.giro);
+      continue;
     }
+    u32 L = paleta[c];
+    if (L >> 24) {
+      if ((L >> 24 & 63) && !(L & GASEOSO)) L = ondea(paleta + (c & 0xF0u), c, z.ola[x & 63], L);
+      if ((L & (EMITE | GASEOSO)) == EMITE) {
+        *d = directo(L, z.giro);
+        continue;
+      }
+    }
+    u32 r = (L & RB) << 8, q = L & 0xFF00u;
+    if (!(L & EMITE)) {
+      const int s = n * 2 + 1;  // en dieciseisavos de bloque
+      const u32 vr = (u32)(A[1] * 16 + (B[1] - A[1]) * s) >> 8, vg = (u32)(A[2] * 16 + (B[2] - A[2]) * s) >> 8, vb = (u32)(A[3] * 16 + (B[3] - A[3]) * s) >> 8;
+      r = menor((L & 255) * vr, (u32)63231) | menor((L >> 16 & 255) * vb, (u32)63231) << 16;
+      q = menor((L >> 8 & 255) * vg, (u32)64255);
+    }
+    *d = posa(z, L, r, q, rb0 + drb * (u32)n, gg0 + dgg * (u32)n, x & 3, !(z.densos >> (f[arr] >> 4) & 1));
+  }
+}
+
+// De ocho en ocho: el cielo liso se copia, el interior de la materia va por un camino
+// corto, y solo los bordes se miran uno a uno.
+CALIENTE void Motor::pintaFila(int y, u16* d, bool inv) {
+  if ((y & ~1) != filaLista) preparaFila(y);
+  Brocha z;
+  z.paleta = lut;
+  z.ola = ola;
+  z.densos = mascDensos;
+  z.giro = inv ? 8 : 0;
+  z.rb = cieloRB;
+  z.gg = cieloG;
+  for (int k = 0; k < 4; k++) {
+    const u32 b = BAYER[(y & 3) * 4 + k];
+    z.Drb[k] = b << 23 | b << 7;
+    z.Dg[k] = b << 6;
+    z.liso[k] = pixel(z.rb + z.Drb[k], z.gg + z.Dg[k], z.giro);
+  }
+  const u32 liso01 = z.liso[0] | (u32)z.liso[1] << 16, liso23 = z.liso[2] | (u32)z.liso[3] << 16;
+  const u8* f = g + idx(0, y) + sacudeX;
+  const u8* ang = gAng + (y >> 3) * nbx;
+  const bool orilla = y == 0 || y == h - 1, parejo = !(((size_t)f | (size_t)d >> 1 << 1) & 3);
+  const int* A = filaL;
+  int x = menor(4, w);
+  auto vecino = [&](int bx) { return orilla ? 0 : desp[(((ang[bx] + 16) >> 5) + 4) & 7]; };
+  if (A[6] | A[NODO + 6]) mixtoColor(z, f, d, 0, x, A, A + NODO, 4, vecino(0));
+  else mixtoBlanco(z, f, d, 0, x, A[0] * 16, 0, vecino(0));
+  for (A += NODO; x < w; x += 8, A += NODO) {
+    const int* const B = A + NODO;
+    const bool color = A[6] | B[6];
+    const u8* const q = f + x;
+    const int fin = menor(x + 8, w);
+    if (parejo && x + 8 <= w) {
+      const u32a* p = (const u32a*)q;
+      const u32 a = p[0], b = p[1];
+      if (!((a | b) & ALTOS)) {
+        if (!color) {
+          u32a* k = (u32a*)(d + x);
+          k[0] = k[2] = liso01;
+          k[1] = k[3] = liso23;
+          continue;
+        }
+      } else {
+        const u32 id4 = (a & 0xF0u) * UNOS;
+        const int arr = vecino(x >> 3);
+        if (!(((a ^ id4) | (b ^ id4)) & ALTOS) && !(arr & 3)) {
+          const u32a* s = (const u32a*)(q + arr);
+          const u32* tono = lut + (a & 0xF0u);
+          if (!(((s[0] ^ id4) | (s[1] ^ id4)) & ALTOS) && !(tono[0] & GASEOSO)) {
+            const i8* o = tono[0] >> 24 & 63 ? ola + (x & 63) : nullptr;
+            if (color || (tono[15] & EMITE)) llenoColor(tono, q, d + x, A, B, o, z.giro);
+            else llenoBlanco(tono, q, d + x, A[0] * 16 + B[0] - A[0], (B[0] - A[0]) * 2, o, z.giro);
+            continue;
+          }
+        }
+      }
+    }
+    if (color) mixtoColor(z, q, d + x, x, fin, A, B, 0, vecino(x >> 3));
+    else mixtoBlanco(z, q, d + x, x, fin, A[0] * 16 + B[0] - A[0], (B[0] - A[0]) * 2, vecino(x >> 3));
   }
 
   for (int k = 0; k < nEstrellas; k++)
@@ -219,7 +361,7 @@ void Motor::pintaCriaturas(int y0, int filas, u16* d, bool inv, bool vuelta) {
       }
     }
   };
-  const int amb = (int)(entre(ambiente, 0.0f, 1.0f) * 256.0f);
+  const int amb = luzAmbiente();
   for (int i = 0; i < nPart; i++) {
     const Part& p = part[i];
     if (p.esp == BALA) {
@@ -227,15 +369,13 @@ void Motor::pintaCriaturas(int y0, int filas, u16* d, bool inv, bool vuelta) {
       const u32 L = lut[p.cel];
       int c[3] = {(int)(L & 255), (int)(L >> 8 & 255), (int)(L >> 16 & 255)};
       if (!(L & L_EMITE)) {
-        const u16* q = luz + bloque(entre((int)p.x, 0, w - 1), entre((int)p.y, 0, h - 1)) * 3;
-        for (int k = 0; k < 3; k++) c[k] = menor(255, c[k] * (amb + q[k]) >> 8);
+        const u8* q = luz + bloque(entre((int)p.x, 0, w - 1), entre((int)p.y, 0, h - 1)) * 3;
+        for (int k = 0; k < 3; k++) c[k] = menor(255, c[k] * (amb + q[k] * 2) >> 8);
       }
       const float m = absf(p.vx) + absf(p.vy);
-      if (m > 0.8f) {
-        borron(p.x - p.vx * 0.9f, p.y - p.vy * 0.9f, 1, c, 70);
-        borron(p.x - p.vx * 0.45f, p.y - p.vy * 0.45f, 1, c, 130);
-      }
-      borron(p.x, p.y, 1.15f, c, 256);
+      if (m > 0.7f)  // estela, más larga cuanto más corre
+        for (int k = menor(2 + (int)(m * 0.8f), 5); k > 0; k--) borron(p.x - p.vx * k * 0.75f, p.y - p.vy * k * 0.75f, 1, c, 190 / (k + 1));
+      borron(p.x, p.y, L & L_EMITE ? 1.4f : 1.15f, c, 256);
       continue;
     }
     if (p.esp >= MAX_ESP) continue;
@@ -247,7 +387,7 @@ void Motor::pintaCriaturas(int y0, int filas, u16* d, bool inv, bool vuelta) {
     const int bl = bloque(entre((int)p.x, 0, w - 1), entre((int)p.y, 0, h - 1));
     int tono[4][3];
     for (int k = 0; k < 3; k++) {
-      const int L = e.luz ? 256 : menor(330, (amb * (90 + cieloA[bl] * 166 / 255) >> 8) + luz[bl * 3 + k]);
+      const int L = e.luz ? 256 : menor(350, (amb * (170 + cieloA[bl] * 110 / 255) >> 8) + luz[bl * 3 + k] * 2);
       tono[0][k] = menor(255, e.col[0][k] * L >> 8);
       tono[1][k] = menor(255, e.col[1][k] * L >> 8);
       tono[2][k] = menor(255, 245 * L >> 8);

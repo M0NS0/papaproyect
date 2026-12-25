@@ -1,0 +1,6 @@
+UNIVERSO "Hora de arena"
+CIELO #1a1420 #2b1c28 #45302e
+LUZ 80
+ELEMENTO letra solido c=#ffe9b0,#e0a030 vida=9>arena brilla=3
+PINTA letra texto "{reloj}" 50 34 34
+CADA 12 HAZ PINTA letra texto "{reloj}" 50 34 34 ; QUITA arena

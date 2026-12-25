@@ -1,0 +1,14 @@
+UNIVERSO "Fiesta sobre la ciudad"
+CIELO #04050f #0b0f2a #1f1d44 estrellas=60
+LUZ 40
+ELEMENTO torre solido c=#10142a,#1c2340
+ELEMENTO ventana solido c=#ffd27a,#ffb347 luz=2
+REPITE 12 HAZ PINTA torre rect i*8.6 100-rnd(12,42) i*8.6+rnd(6,8.4) 100
+REPITE 60 HAZ PINTA ventana circulo rnd(100) rnd(62,95) 0.6 sobre=torre
+PINTA agua rect 0 94 100 100 sobre=todo
+ELEMENTO rubi polvo d=25 cae=1 c=#ffffff,#ff6d8a,#ff2050,#5a0010 vida=1.4 luz=8
+ELEMENTO jade polvo d=25 cae=1 c=#ffffff,#8dffb0,#20e070,#004a20 vida=1.4 luz=8
+ELEMENTO zafiro polvo d=25 cae=1 c=#ffffff,#8dc8ff,#3a68ff,#0a1460 vida=1.4 luz=8
+CADA rnd(0.8,1.8) HAZ EMISOR rubi rnd(10,90) rnd(12,45) ritmo=4500 abre=66 dura=0.04
+CADA rnd(0.9,2) HAZ EMISOR jade rnd(10,90) rnd(12,45) ritmo=4500 abre=60 dura=0.04
+CADA rnd(1,2.2) HAZ EMISOR zafiro rnd(10,90) rnd(12,45) ritmo=4500 abre=74 dura=0.04

@@ -49,25 +49,34 @@ enum Olfato : u8 { H_NADA = 0xFF, H_LUZ = 0xF0, H_CALOR = 0xF1 };  // o el id de
 enum ModoDedo : u8 { D_MUEVE, D_VIERTE, D_EMPUJA, D_ATRAE, D_BORRA, D_EXPLOTA, D_NACE, D_NADA };
 
 struct Elem {
-  char nombre[14];
-  bool usado, activo, conTemp;
-  bool provisional;    // nombrado pero todavía sin definir
+  // Primero lo que lee el bucle caliente; en total 64 bytes, para indexar con un desplazamiento.
   Tipo tipo;
+  bool activo;         // hace algo por sí solo
+  bool calma;          // rodeado de lo mismo no puede moverse ni reaccionar
+  bool interno;        // ...pero sí dar luz o calor, envejecer, latir o cambiar de estado
   u8 dens;             // el aire vale 10: por debajo flota, por encima se hunde
   u8 cae;              // átomos que baja por paso
   u8 fluye;            // alcance lateral de un líquido
   u8 espesa;           // 0..255, probabilidad de quedarse quieto
   u8 resbala;          // 0..255, facilidad para deshacer montones
   u8 vidaN;            // energía que pierde cada vez
-  u16 vidaP;           // con qué probabilidad (sobre 65536); 0 = eterno
   u8 muere;            // en qué se convierte al agotarse
-  u8 luz, brilla, pulso;
+  u8 pulso;
+  u16 vidaP;           // con qué probabilidad (sobre 65536); 0 = eterno
+  u16 quimica;         // con qué elementos reacciona (un bit por elemento)
+  u8 luz, lr, lg, lb;  // cuánta luz da y de qué color
   i16 temp;            // temperatura propia, si conTemp
   i16 calorA, frioA;   // umbrales de cambio de estado
   u8 calorEn, frioEn;  // en qué se convierte; NADIE = no cambia
-  u8 nCol, col[4][3];
-  u8 lr, lg, lb;       // color de su luz
+  bool conTemp, usado;
+  bool provisional;    // nombrado pero todavía sin definir
+  bool blando;         // follaje: las criaturas lo atraviesan
+  bool cambia;         // tiene cambios de estado por temperatura
+  u8 brilla, nCol, col[4][3];
+  char nombre[14];
+  u8 relleno[3];
 };
+static_assert(sizeof(Elem) == 64, "Elem debe medir 64 bytes");
 
 struct Reac {
   u16 prob;  // sobre 65535 en cada contacto
@@ -219,12 +228,11 @@ class Motor {
 
   // ---- memoria grande
   u8* g = nullptr;                          // los átomos
-  u32* mov = nullptr;                       // ya se movió en este paso
-  int palabrasMov = 0;
+  u32* mov = nullptr;                       // ya se movió en este paso (anillo de unas 25 filas)
+  int mascMov = 0;
   float* T = nullptr;                       // temperatura
-  float* tAc = nullptr;                     // calor aportado en este paso
   u16* ac = nullptr;                        // luz emitida en este paso (rgb)
-  u16* luz = nullptr;                       // luz difundida (rgb, 256 = plena)
+  u8* luz = nullptr;                        // luz difundida (rgb, 128 = plena)
   u8* cieloA = nullptr;                     // cuánto cielo llega a cada bloque
   u8* opaco = nullptr;
   u8* gAng = nullptr;                       // hacia dónde es "abajo" (256 = vuelta)
@@ -236,7 +244,10 @@ class Motor {
   u16* sigue = nullptr;
   u16* cabeza = nullptr;
   i16* alturas = nullptr;                   // relieve de la obra en curso
-  int* filaL = nullptr;                     // luz interpolada de la fila que se pinta
+  int* filaL = nullptr;                     // luz y cielo de la pareja de filas que se pinta
+  int filaLista = -1;
+  u32 cieloRB = 0, cieloG = 0;              // el cielo de esa pareja, sin luces, en 8.8
+  i8 ola[72];                               // vaivén de la luz en el agua, en esa pareja
   int maxPart = 0, nPart = 0;
   int bytesUsados = 0;
 
@@ -261,6 +272,7 @@ class Motor {
   ModoBorde borde = CERRADO;
   float ambiente = 1, ambienteMeta = 1;
   float tAmb = 20;
+  bool climaDicho = false;
   float cielo[3][3], cieloMeta[3][3];
   int nEstrellas = 0;
   u16 estrella[MAX_ESTRELLAS][2];
@@ -289,7 +301,7 @@ class Motor {
   u32 dedoTick = 0;
 
   // ---- cola de texto que llega en streaming
-  static constexpr int TAM_COLA = 4096;
+  static constexpr int TAM_COLA = 2048;
   char cola[TAM_COLA];
   int colaIni = 0, colaFin = 0;
   int usadoCola() const { return (colaFin - colaIni + TAM_COLA) % TAM_COLA; }
@@ -301,6 +313,8 @@ class Motor {
   bool obraViva = false, tejiendo = false;
   int profundidad = 0;
   float vueltaRep = 0;        // la "i" de REPITE
+  bool midiendo = false;      // ensayo de una PINTA: mide hueco y total sin tocar nada
+  int medida[2] = {0, 0};
 
   // ---- textos superpuestos
   char narra[160];
@@ -327,20 +341,30 @@ class Motor {
   // ---- paleta: r | g<<8 | b<<16 | banderas<<24
   u32 lut[256];
   static constexpr u32 L_EMITE = 0x80000000u, L_GAS = 0x40000000u;
-  u16 mascDensos = 0, mascGases = 0, mascLiquidos = 0;
+  int tinte[3] = {256, 256, 256};           // el cielo tiñe la luz que reparte (256 = nada)
+  bool hayOlas = false;
+  u16 mascDensos = 0, mascGases = 0, mascLiquidos = 0, mascBlandos = 0, mascSueltos = 0;
 
   // ---- estado del bloque que se está simulando (evita releerlo por átomo)
   int bi = 0;
-  u8 bAng = 64, bVAng = 0, bVMag = 0;
+  u8 bAng = 64, bVAng = 0, bVMag = 0, bPar = 0;
 
   // motor.cpp — materia
   void pasoMateria();
+  void pasoPresion();
+  void redondea();
   void tramo(int y, int xa, int xb);
-  inline void celda(int i, u8 c);
+  void celda(u8* p, u8 c, const Elem& e);  // siempre dentro de tramo()
+  void interior(u8* q, const Elem& e, int b);
+  bool cambiaEstado(u8* p, u32 r);
   bool reacciona(int i, u8 id, int j, u8 v, int k);
   bool alBorde(int i, int j, u8 c);
-  inline bool movido(int i) const { return mov[i >> 5] >> (i & 31) & 1; }
-  inline void marca(int i) { mov[i >> 5] |= 1u << (i & 31); }
+  inline bool movido(int i) const { return mov[(i & mascMov) >> 5] >> (i & 31) & 1; }
+  inline void marca(int i) { mov[(i & mascMov) >> 5] |= 1u << (i & 31); }
+  void limpiaMov(int y) {  // olvida lo que quedara apuntado de otra fila
+    if (y < 0 || y >= h) return;
+    for (int q = (y + 1) * S >> 5, b = ((y + 2) * S + 31) >> 5; q < b; q++) mov[q & (mascMov >> 5)] = 0;
+  }
   inline u8 nace(int id) {
     if (!id) return 0;
     if (id >= MAX_ELEM && !(id = resuelve(id))) return 0;
@@ -365,6 +389,7 @@ class Motor {
   void criatura(int i);
   void anda(Part& p, Especie& e, float ax, float ay);
   bool bala(int i);
+  void posaBala(const Part& p);
   void matar(int i);
   int nuevaPart(float x, float y, float vx, float vy, u8 especie, u8 cel);
   void lanza(float x, float y, float vx, float vy, u8 cel) { nuevaPart(x, y, vx, vy, BALA, cel); }
@@ -373,12 +398,17 @@ class Motor {
   void explota(float x, float y, float r, int que);
   void excita(float x, float y, float r, int que);
   inline bool pasa(const Especie& e, int x, int y) const {
-    return dentro(x, y) && ((e.en | mascGases) >> (g[idx(x, y)] >> 4) & 1);
+    return dentro(x, y) && ((e.en | mascGases | mascBlandos) >> (g[idx(x, y)] >> 4) & 1);
   }
 
   // pintor.cpp
   void calculaLut();
+  int luzAmbiente() const {  // 0..256. El ojo no es lineal: LUZ 30 es penumbra, no negrura
+    const float r = raiz(entre(ambiente, 0.0f, 1.0f));
+    return (int)((0.09f + 0.91f * r * raiz(r)) * 256.0f);
+  }
   void pintaFranja(int y0, int filas, u16* d, bool inv, bool vuelta);
+  void preparaFila(int y);
   void pintaFila(int y, u16* d, bool inv);
   void pintaCriaturas(int y0, int filas, u16* d, bool inv, bool vuelta);
   void pintaTextos(int y0, int filas, u16* d, bool inv);
@@ -390,6 +420,7 @@ class Motor {
   // genesis.cpp
   void borraTodo();
   void nuevoUniverso();
+  void ponClima(float grados);
   void quitaFuerza();
   void ejecuta(const char* s, int n);
   void pasoCola();
@@ -415,7 +446,7 @@ class Motor {
   bool suelo_(int x, int y, int salvo) const {  // ¿hay tierra firme aquí?
     if (!dentro(x, y)) return false;
     const int id = g[idx(x, y)] >> 4;
-    return id && id != salvo && elem[id].tipo <= POLVO;
+    return id && id != salvo && elem[id].tipo <= POLVO && !elem[id].blando;
   }
   friend struct Interprete;
 };

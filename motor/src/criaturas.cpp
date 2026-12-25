@@ -61,6 +61,18 @@ void Motor::pasoCriaturas() {
   }
 }
 
+// Vuelve a ser un átomo del mundo, en el hueco más cercano.
+void Motor::posaBala(const Part& p) {
+  const int i = idx(entre((int)suelo(p.x), 0, w - 1), entre((int)suelo(p.y), 0, h - 1));
+  for (int q = 0; q < 9; q++) {
+    const int j = i + (q ? desp[(q - 1 + 6) & 7] : 0);
+    if (g[j] == 0) {
+      g[j] = p.cel;
+      return;
+    }
+  }
+}
+
 // Un átomo lanzado por el aire: vuela en parábola y vuelve a ser materia al chocar.
 bool Motor::bala(int i) {
   Part& p = part[i];
@@ -78,6 +90,9 @@ bool Motor::bala(int i) {
     p.vx += (vx - p.vx) * 0.04f;
     p.vy += (vy - p.vy) * 0.04f;
   }
+  const float roce = e.dens < 40 ? 0.955f : 0.992f;  // lo ligero se frena: así se abren los fuegos artificiales
+  p.vx *= roce;
+  p.vy *= roce;
   if (e.vidaP && (azar.sig() >> 16) < e.vidaP) {
     int en = (p.cel & 15) - e.vidaN;
     if (en < 0) return false;
@@ -103,27 +118,29 @@ bool Motor::bala(int i) {
         p.y = ny < 0 ? ny + h : ny >= h ? ny - h : ny;
         continue;
       }
-      if ((unsigned)x >= (unsigned)w) p.vx *= -0.4f;
-      if ((unsigned)y >= (unsigned)h) p.vy *= -0.4f;
+      const bool lado = (unsigned)x >= (unsigned)w, techo = (unsigned)y >= (unsigned)h;
+      if (modoG != G_CERO && p.fase >= 40) {  // el suelo del mundo también es suelo: ahí se posa
+        const float a = gAng[b] * (1.0f / 256.0f), gx = senoVueltas(a + 0.25f), gy = senoVueltas(a);
+        if ((lado && gx * p.vx > 0 && absf(gx) > 0.6f) || (techo && gy * p.vy > 0 && absf(gy) > 0.6f)) {
+          posaBala(p);
+          return false;
+        }
+      }
+      if (lado) p.vx *= -0.4f;
+      if (techo) p.vy *= -0.4f;
       break;
     }
     const u8 c = g[idx(x, y)];
     if (mascGases >> (c >> 4) & 1) {
       if (p.fase < 40) p.fase = 40;  // ya está al aire libre
     } else if (p.fase >= 40) {  // choca: se posa en el hueco más cercano
-      const int hx = entre((int)suelo(p.x), 0, w - 1), hy = entre((int)suelo(p.y), 0, h - 1);
-      for (int q = 0; q < 9; q++) {
-        const int j = idx(hx, hy) + (q ? desp[(q - 1 + 6) & 7] : 0);
-        if (g[j] == 0) {
-          g[j] = p.cel;
-          break;
-        }
-      }
+      posaBala(p);
       return false;
     }
     p.x = nx;
     p.y = ny;
   }
+  cambios++;
   if (p.fase < 255) p.fase++;
   if (p.fase == 255) {
     const int j = idx(entre((int)p.x, 0, w - 1), entre((int)p.y, 0, h - 1));
@@ -343,7 +360,7 @@ void Motor::criatura(int i) {
   }
   const u8 medio = e.modo == NADA ? (u8)(e.en & ~1u ? __builtin_ctz(e.en & ~1u) : 0) : 0;
   if (e.modo != LIBRE) {
-    const u16 puede = (u16)(e.en | mascGases | (fuera ? 1u : 0u) | (e.come < MAX_ELEM ? 1u << e.come : 0u));
+    const u16 puede = (u16)(e.en | mascGases | mascBlandos | (fuera ? 1u : 0u) | (e.come < MAX_ELEM ? 1u << e.come : 0u));
     auto libre = [&](float x, float y) { return dentro((int)x, (int)y) && (puede >> (g[idx((int)x, (int)y)] >> 4) & 1); };
     if (!libre(nx, ny)) {
       if (libre(nx, p.y)) {
@@ -388,9 +405,14 @@ void Motor::criatura(int i) {
       }
   }
   // --- rastro
-  if (e.deja != NADIE && e.deja && (azar.sig() & 1)) {
-    u8& c = g[idx(colaX, colaY)];
-    if (c == 0 || (e.modo == NADA && (c >> 4) == medio)) c = nace(e.deja);
+  if (e.deja != NADIE && e.deja) {
+    const int R = (int)(e.radio * 0.45f);  // cuanto más grande, más ancha la estela
+    for (int dy = -R; dy <= R; dy++)
+      for (int dx = -R; dx <= R; dx++) {
+        if (dx * dx + dy * dy > R * R || !dentro(colaX + dx, colaY + dy)) continue;
+        u8& c = g[idx(colaX + dx, colaY + dy)];
+        if (c == 0 || (c >> 4) == e.deja || (e.modo == NADA && (c >> 4) == medio)) c = nace(e.deja);
+      }
   }
   // --- criar
   if (e.cria && p.ener >= e.cria) {

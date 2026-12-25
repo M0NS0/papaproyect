@@ -1,0 +1,14 @@
+UNIVERSO "Bosque al alba"
+CIELO #2a3a66 #c58f8f #ffd9a0
+PINTA tierra terreno 74 16
+PINTA agua rect 0 82 100 100
+PINTA madera arbol 14 50
+PINTA madera arbol 34 38 tipo=pino
+PINTA madera arbol 46 52 tipo=pino
+PINTA madera arbol 70 58
+PINTA madera arbol 90 44 tipo=palmera
+PINTA hierba brotes 5 sobre=tierra
+PINTA flor brotes 3 densidad=6 sobre=tierra
+CRIATURA mariposa 6
+CRIATURA oveja 5
+CRIATURA pajaro 8

@@ -51,6 +51,7 @@ struct Expresion {
   // Compila s[0..largo). Devuelve false (y deja la expresión vacía) si no se entiende.
   bool compila(const char* s, int largo, Resolutor res, void* yo);
   float evalua(const Entorno& e) const;
+  static bool esFuncion(const char* s, int n);  // ¿acaba s en el nombre de una función?
 };
 
 }  // namespace demiurgo

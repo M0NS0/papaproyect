@@ -2,6 +2,7 @@
 //   foto universo.gen salida ancho alto t1 t2 ...   (segundos)
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 #include "../motor/src/motor.h"
@@ -28,7 +29,14 @@ int main(int c, char** v) {
   for (int k = 0; k <= (int)(fin * TPS + 0.5); k++) {
     if (pos < txt.size()) pos += m.encolar(txt.c_str() + pos, (int)(txt.size() - pos));
     if (sig < c && k >= (int)(atof(v[sig]) * TPS)) {
-      for (int y = 0; y < h; y += 16) m.pintar(y, y + 16 > h ? h - y : 16, px.data() + y * w, false);
+      for (int y = 0; y < h; y += 16) {
+        // Una franja del tamaño justo, como en el chip: si el pintor se sale, el detector lo ve.
+        const int filas = y + 16 > h ? h - y : 16;
+        u16* franja = (u16*)malloc(filas * w * 2);
+        m.pintar(y, filas, franja, false);
+        memcpy(px.data() + y * w, franja, filas * w * 2);
+        free(franja);
+      }
       char nom[512];
       snprintf(nom, sizeof nom, "%s_%s.ppm", v[2], v[sig]);
       FILE* o = fopen(nom, "wb");

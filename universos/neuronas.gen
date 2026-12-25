@@ -1,0 +1,6 @@
+UNIVERSO "Lo que piensa la noche"
+CIELO #02030a #04061a #060414
+LUZ 20
+PINTA neurona formula "ruido(x*3,y*3)>0.42"
+CADA 1.2 HAZ EXCITA rnd(100) rnd(100) 3
+DEDO explota

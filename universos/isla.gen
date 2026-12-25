@@ -1,0 +1,13 @@
+UNIVERSO "La isla que respira"
+CIELO #0b1030 #35265c #d9705a estrellas=50
+LUZ 85
+PINTA agua rect 0 68 100 100
+PINTA piedra poligono 30 100 44 40 52 40 72 100
+PINTA vacio poligono 46 38 50 38 49 62 47 62
+PINTA lava rect 46 50 50 62
+PINTA tierra elipse 82 78 16 9
+PINTA planta puntos 30 72 66 92 72
+CRIATURA pez 14
+CRIATURA pajaro 9
+EMISOR lava 48 52 ritmo=25 vy=-70 abre=22
+DI "Una isla joven escupe fuego sobre el mar."

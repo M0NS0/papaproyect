@@ -104,7 +104,7 @@ struct Compilador {
     char c = mira();
     if (c == '(') {
       p++;
-      comparacion();
+      logica();
       if (!come(')')) ok = false;
     } else if (esCifra(c) || c == '.') {
       float v = 0;
@@ -140,7 +140,7 @@ struct Compilador {
           } else {
             int dados = 0;
             do {
-              comparacion();
+              logica();
               dados++;
             } while (ok && come(','));
             if (!come(')')) ok = false;
@@ -242,34 +242,79 @@ struct Compilador {
       apila(-1);
     }
   }
-  void comparacion() {
+  // a<b, a>b, a~b. Y encadenadas, como en un cuaderno: 0.3<r<0.5
+  void relacion() {
     if (!ok) return;
+    mira();
+    const char* q = p;
     suma();
-    while (ok) {
+    for (bool sigue = false; ok; sigue = true) {
       char c = mira();
       if (c == '=' && p + 1 < fin && p[1] == '=') p++, c = '~';  // "==" se guarda como "~"
-      if (c != '<' && c != '>' && c != '&' && c != '|' && c != '~') break;
-      p++;
-      if (p < fin && (*p == '=' || *p == c)) p++;  // <=, >=, &&, || valen igual
-      suma();
-      if ((c == '&' || c == '|') && (mira() == '<' || mira() == '>' || mira() == '~' || (mira() == '=' && p + 1 < fin && p[1] == '='))) {
-        // "a<b & c<d": el segundo miembro también es una comparación
-        char d = *p++;
-        if (p < fin && *p == '=') p++;
+      if (c != '<' && c != '>' && c != '~') break;
+      if (sigue) {  // repite el término de en medio
+        const char* aqui = p;
+        p = q;
         suma();
-        emite(d == '<' ? O_MENOR : d == '>' ? O_MAYOR : O_IGUAL);
-        apila(-1);
+        p = aqui;
       }
-      emite(c == '<' ? O_MENOR : c == '>' ? O_MAYOR : c == '~' ? O_IGUAL : c == '&' ? O_Y : O_O);
+      p++;
+      if (p < fin && *p == '=') p++;  // <= y >= valen igual
+      mira();
+      q = p;
+      suma();
+      emite(c == '<' ? O_MENOR : c == '>' ? O_MAYOR : O_IGUAL);
+      apila(-1);
+      if (sigue) emite(O_Y), apila(-1);
+    }
+  }
+  bool enlace(char signo, const char* a, const char* b) {
+    const char c = mira();
+    if (c == signo) {
+      p++;
+      if (p < fin && *p == signo) p++;
+      return true;
+    }
+    int n = 0;
+    while (p + n < fin && esLetra(p[n])) n++;
+    if (!n || !(nombreIgual(p, n, a) || nombreIgual(p, n, b))) return false;
+    p += n;
+    return true;
+  }
+  void conjuncion() {
+    relacion();
+    while (ok && enlace('&', "y", "and")) {
+      relacion();
+      emite(O_Y);
+      apila(-1);
+    }
+  }
+  void logica() {
+    if (!ok) return;
+    conjuncion();
+    while (ok && enlace('|', "o", "or")) {
+      conjuncion();
+      emite(O_O);
       apila(-1);
     }
   }
 };
 
+bool Expresion::esFuncion(const char* s, int n) {
+  int i = n;
+  while (i > 0 && (esLetra(s[i - 1]) || esCifra(s[i - 1]))) i--;
+  for (const Funcion& f : FUNCIONES) {
+    int k = 0;
+    while (f.nombre[k] && i + k < n && f.nombre[k] == s[i + k]) k++;
+    if (!f.nombre[k] && i + k == n) return true;
+  }
+  return false;
+}
+
 bool Expresion::compila(const char* s, int largoS, Resolutor res, void* yo) {
   n = nc = 0;
   Compilador c(s, largoS, *this, res, yo);
-  c.comparacion();
+  c.logica();
   c.salta();
   if (!c.ok || c.p != c.fin || c.pila != 1) {
     n = nc = 0;

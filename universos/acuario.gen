@@ -1,0 +1,14 @@
+UNIVERSO "Arrecife"
+CIELO #1a6fa0 #0d4a80 #06284f
+LUZ 90
+PINTA arena terreno 90 9
+PINTA roca manchas 6 7 0 78 100 96
+PINTA coral brotes 9 densidad=14 sobre=roca
+PINTA alga brotes 24 densidad=5 sobre=arena
+PINTA agua todo
+CRIATURA pez 16
+CRIATURA pez2 9 nada forma=pez c=#3df0d0,#1a4fd8 vel=9 tam=0.8 junta=60 grupo=14
+CRIATURA tiburon 1 tam=1.6
+CRIATURA medusa 4
+EMISOR burbuja 22 88 ritmo=9
+EMISOR burbuja 71 90 ritmo=6

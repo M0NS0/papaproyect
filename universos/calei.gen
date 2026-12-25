@@ -1,0 +1,13 @@
+UNIVERSO "Caleidoscopio"
+CIELO #05020f #0a0420 #12062e
+LUZ 60
+ESPEJO xy
+ELEMENTO tinta solido c=#fff0fa,#ff2d87,#7a0f5a,#1a0420 luz=3 vida=5
+ELEMENTO cobalto solido c=#e8fbff,#3aa0ff,#2b2dff,#0a0838 luz=3 vida=4.5
+ELEMENTO sol solido c=#fffbe0,#ffb020,#c03000,#200500 luz=3 vida=4
+CRIATURA rosa 26 libre punto c=#ff9ad0 vel=26 inercia=90 deja=tinta tam=3 luz=2
+CRIATURA azul 26 libre punto c=#9fd8ff vel=24 inercia=90 deja=cobalto tam=3 luz=2
+CRIATURA dorada 20 libre punto c=#ffe08a vel=22 inercia=90 deja=sol tam=3 luz=2
+FIGURA rosa "r-0.62-0.3*cos(6*a+t)"
+FIGURA azul "r-0.42-0.3*sin(4*a-t*0.7)"
+FIGURA dorada "r-0.2-0.12*cos(8*a+t*2)"

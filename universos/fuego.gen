@@ -1,0 +1,10 @@
+UNIVERSO "Incendio"
+CIELO #05060c #1a1220 #301a1a estrellas=70
+LUZ 45
+PINTA piedra terreno 82 10
+PINTA hierba brotes 4
+PINTA madera arbol 25 45
+PINTA madera arbol 60 55
+PINTA madera arbol 85 40
+CRIATURA luciernaga 12
+TRAS 3 HAZ PINTA fuego circulo 27 70 5

@@ -34,12 +34,12 @@ bool Motor::iniciar(int ancho, int alto, int maxParticulas, Reserva reserva) {
   };
   const int celdas = S * (h + 2);
   g = (u8*)pide(celdas + 8);  // lo primero: es el bloque más grande
-  palabrasMov = (celdas + 31) / 32;
-  mov = (u32*)pide(palabrasMov * 4);
+  mascMov = 1023;
+  while (mascMov < 25 * S) mascMov = mascMov * 2 + 1;
+  mov = (u32*)pide((mascMov + 1) / 8);
   T = (float*)pide(nb * 4);
-  tAc = (float*)pide(nb * 4);
   ac = (u16*)pide(nb * 6);
-  luz = (u16*)pide(nb * 6);
+  luz = (u8*)pide(nb * 3);
   cieloA = (u8*)pide(nb);
   opaco = (u8*)pide(nb);
   gAng = (u8*)pide(nb);
@@ -56,7 +56,7 @@ bool Motor::iniciar(int ancho, int alto, int maxParticulas, Reserva reserva) {
   sigue = (u16*)pide(maxPart * 2);
   cabeza = (u16*)pide(ncx * ncy * 2);
   alturas = (i16*)pide(w * 2);
-  filaL = (int*)pide((nbx + 2) * 6 * sizeof(int));
+  filaL = (int*)pide((nbx + 2) * 7 * sizeof(int));
   if (!ok) return false;
 
   for (int k = 0; k < nPart; k++) part[k].esp = NADIE;
@@ -159,6 +159,7 @@ void Motor::tick() {
 
   pasoDedo();
   pasoEmisores();
+  pasoPresion();
   pasoMateria();
   pasoCriaturas();
   pasoCalor();
@@ -203,7 +204,7 @@ void Motor::tick() {
 // Recorre la pantalla de forma que lo que cae encuentre su sitio ya libre: en
 // gravedad normal de abajo arriba; en un planeta, del centro hacia fuera.
 void Motor::pasoMateria() {
-  pon(mov, 0, palabrasMov * 4);
+  pon(mov, 0, (mascMov + 1) / 8);
   const bool lado = azar.sig() >> 31;
 
   if (temblor > 0) {  // un terremoto levanta polvo y líquidos
@@ -220,7 +221,8 @@ void Motor::pasoMateria() {
   if (modoG == G_CENTRO || modoG == G_FUERA) {
     const int cx = entre((int)gcx, 0, w - 1), cy = entre((int)gcy, 0, h - 1);
     const bool haciaCentro = modoG == G_CENTRO;
-    auto fila = [&](int y) {
+    auto fila = [&](int y, int s) {
+      limpiaMov(y + 8 * s);
       if (haciaCentro) {
         tramo(y, cx, 0);
         if (cx + 1 < w) tramo(y, cx + 1, w - 1);
@@ -230,11 +232,11 @@ void Motor::pasoMateria() {
       }
     };
     if (haciaCentro) {
-      for (int y = cy; y >= 0; y--) fila(y);
-      for (int y = cy + 1; y < h; y++) fila(y);
+      for (int y = cy; y >= 0; y--) fila(y, -1);
+      for (int y = cy + 1; y < h; y++) fila(y, 1);
     } else {
-      for (int y = 0; y <= cy; y++) fila(y);
-      for (int y = h - 1; y > cy; y--) fila(y);
+      for (int y = 0; y <= cy; y++) fila(y, 1);
+      for (int y = h - 1; y > cy; y--) fila(y, -1);
     }
     return;
   }
@@ -242,39 +244,96 @@ void Motor::pasoMateria() {
   const bool sube = modoG == G_CERO ? lado : sy < -0.2f || (sy < 0.2f && lado);
   for (int k = 0; k < h; k++) {
     const int y = sube ? k : h - 1 - k;
+    limpiaMov(sube ? y + 8 : y - 8);
     bool aIzq = sx > 0.2f ? true : sx < -0.2f ? false : (bool)((k ^ (int)nTick) & 1);
     if (aIzq) tramo(y, w - 1, 0);
     else tramo(y, 0, w - 1);
   }
 }
 
-CALIENTE void Motor::tramo(int y, int xa, int xb) {
-  const int paso = xa <= xb ? 1 : -1;
-  int n = (xb - xa) * paso + 1, x = xa, i = idx(xa, y);
-  const int filaB = (y >> 3) * nbx;
-  while (n > 0) {
-    int m = paso > 0 ? 8 - (x & 7) : (x & 7) + 1;
-    if (m > n) m = n;
-    if (m == 8) {  // ocho vacíos seguidos: siguiente bloque
-      const u32a* p = (const u32a*)(g + (paso > 0 ? i : i - 7));
-      if (!(p[0] | p[1])) {
-        x += 8 * paso;
-        i += 8 * paso;
-        n -= 8;
-        continue;
+// Ocho átomos rodeados de lo mismo no pueden moverse: su luz, su calor, su vida, sus
+// latidos y sus cambios de estado se resuelven de una vez.
+CALIENTE void Motor::interior(u8* q, const Elem& e, int b) {
+  constexpr u32 BAJOS = 0x0F0F0F0Fu, UNOS = 0x01010101u;
+  u32a* const p = (u32a*)q;
+  const int i = (int)(q - g);
+  if (e.pulso) {
+    // Lo excitado se apaga poco a poco (cuatro células por cuenta)...
+    const u32 a = p[0], c = p[1], k = (16u - e.pulso) * UNOS;
+    u32 r = azar.sig();
+    if ((a | c) & BAJOS) {
+      p[0] = a - (~((r & BAJOS) + k) >> 4 & ((a & BAJOS) + BAJOS) >> 4 & UNOS);
+      p[1] = c - (~((r >> 4 & BAJOS) + k) >> 4 & ((c & BAJOS) + BAJOS) >> 4 & UNOS);
+    }
+    // ...y lo que está en reposo se contagia, si hay alguien encendido cerca.
+    auto vivo = [](u32 v) { return v & v << 1 & 0x08080808u; };  // bytes con energía > 11
+    const u32a *u = (const u32a*)(q - S), *d = (const u32a*)(q + S);
+    const u32 l1 = (u32)q[-1] | (u32)q[8] << 8 | (u32)q[-1 - S] << 16 | (u32)q[8 - S] << 24, l2 = (u32)q[S - 1] | (u32)q[S + 8] << 8;
+    if (vivo(a) | vivo(c) | vivo(u[0]) | vivo(u[1]) | vivo(d[0]) | vivo(d[1]) | vivo(l1) | vivo(l2)) {
+      for (int n = 0; n < 8; n++) {
+        if (!(n & 3)) r = azar.sig();
+        if (q[n] & 15) continue;
+        for (int z = 0; z < 2; z++, r >>= 3) {
+          const int dd = desp[r & 7];
+          if ((q[n + dd] & 12) == 12 && !movido(i + n + dd)) {
+            q[n] |= 15;
+            marca(i + n);
+            cambios++;
+            break;
+          }
+        }
       }
     }
-    bi = filaB + (x >> 3);
-    bAng = gAng[bi];
-    bVAng = vAng[bi];
-    bVMag = vMag[bi];
-    for (int k = 0; k < m; k++, i += paso) {
-      const u8 c = g[i];
-      if (c > 15 && elem[c >> 4].activo) celda(i, c);
-    }
-    x += m * paso;
-    n -= m;
   }
+  if (e.luz) {
+    int L = e.luz * 8;
+    if (e.vidaP || e.pulso) L = e.luz * ((int)(((p[0] & BAJOS) + (p[1] & BAJOS)) * UNOS >> 24) + 8) >> 4;
+    u16* a = ac + b * 3;
+    a[0] = (u16)menor(65535, a[0] + (e.lr * L >> 1));
+    a[1] = (u16)menor(65535, a[1] + (e.lg * L >> 1));
+    a[2] = (u16)menor(65535, a[2] + (e.lb * L >> 1));
+  }
+  if (e.conTemp) T[b] += ((float)e.temp - T[b]) * 0.04f;
+  if (e.vidaP) {  // en promedio envejecen tantos como si se sorteara uno a uno
+    u32 r = azar.sig();
+    for (int n = (int)((e.vidaP * 8u + (r >> 16)) >> 16); n > 0; n--, r = r >> 3 | r << 29) {
+      const int k = r & 7;
+      if ((q[k] & 15) >= e.vidaN) q[k] = (u8)(q[k] - e.vidaN);
+      else if ((q[k] >> 4) && &elem[q[k] >> 4] == &e) q[k] = nace(e.muere);
+    }
+  }
+  if (e.cambia && ((e.calorEn != NADIE && T[b] > e.calorA - 15) || (e.frioEn != NADIE && T[b] < e.frioA + 15))) {
+    const u32 r = azar.sig();
+    if (!e.conTemp || !(r & 0x700)) {
+      u8* z = q + (r & 7);
+      if (&elem[*z >> 4] == &e) cambiaEstado(z, r);
+    }
+  }
+}
+
+// Se lee la temperatura de un bloque elegido con un pequeño salto al azar: equivale
+// a interpolarla y evita fronteras cuadradas.
+bool Motor::cambiaEstado(u8* p, u32 r) {
+  const Elem& e = elem[*p >> 4];
+  const int i = (int)(p - g), fila = i / S - 1, col = i % S - 4;
+  const int by = entre((fila + (int)(r >> 13 & 7) - 3) >> 3, 0, nby - 1);
+  const int bx = entre((col + (int)(r >> 17 & 7) - 3) >> 3, 0, nbx - 1);
+  const float q = T[by * nbx + bx];
+  int en = NADIE;
+  if (e.calorEn != NADIE && q > e.calorA) {
+    if (azar.real() * 60.0f < q - e.calorA + 4) en = e.calorEn;
+  } else if (e.frioEn != NADIE && q < e.frioA) {
+    if (azar.real() * 30.0f < e.frioA - q + 2) en = e.frioEn;
+  }
+  if (en == NADIE) return false;
+  const bool sube = en == e.calorEn && q > e.calorA;
+  *p = nace(en);
+  // Fundirse roba calor y helarse lo devuelve (80 °C por gramo, como el agua): el
+  // hielo se deshace de fuera adentro y un lago se hiela desde la orilla.
+  if (!elem[*p >> 4].conTemp) T[by * nbx + bx] += sube ? -1.25f : 1.25f;
+  marca(i);
+  cambios++;
+  return true;
 }
 
 bool Motor::alBorde(int i, int j, u8 c) {
@@ -321,45 +380,32 @@ bool Motor::reacciona(int i, u8 id, int j, u8 v, int k) {
   return true;
 }
 
-CALIENTE inline void Motor::celda(int i, u8 c) {
-  const u8 id = c >> 4;
-  const Elem& e = elem[id];
-
-  // Emisiones: cuentan aunque el átomo ya se haya movido en este paso.
-  if (e.luz) {
-    int L = e.luz;
-    if (e.vidaP || e.pulso) L = L * ((c & 15) + 1) >> 4;
-    u16* a = ac + bi * 3;
-    a[0] = (u16)menor(65535, a[0] + (e.lr * L >> 2));
-    a[1] = (u16)menor(65535, a[1] + (e.lg * L >> 2));
-    a[2] = (u16)menor(65535, a[2] + (e.lb * L >> 2));
-  }
-  if (e.conTemp) tAc[bi] += (float)e.temp - T[bi];
+inline __attribute__((always_inline)) void Motor::celda(u8* p, u8 c, const Elem& e) {
+  const int i = (int)(p - g);
   if (movido(i)) return;
-
+  const int* const D = desp;
   const u32 r = azar.sig();
 
   // El tiempo gasta la energía.
   if (e.vidaP && (r >> 16) < e.vidaP) {
-    int en = (c & 15) - e.vidaN;
-    if (en < 0) {
-      g[i] = nace(e.muere);
+    if ((c & 15) < e.vidaN) {
+      *p = nace(e.muere);
       marca(i);
       return;
     }
-    g[i] = c = (u8)(id << 4 | en);
+    *p = c = (u8)(c - e.vidaN);
   }
 
   // Medios excitables: neuronas, tejidos, circuitos.
   if (e.pulso) {
     if (c & 15) {
-      if ((r & 15) < e.pulso) g[i] = c = c - 1;
+      if ((r & 15) < e.pulso) *p = c = c - 1;
     } else {
       for (int q = 0; q < 2; q++) {
-        int j = i + desp[(r >> (6 + 3 * q)) & 7];
-        u8 v = g[j];
-        if ((v >> 4) == id && (v & 15) > 11 && !movido(j)) {
-          g[i] = c = (u8)(id << 4 | 15);
+        const int d = D[(r >> (6 + 3 * q)) & 7];
+        const u8 v = p[d];
+        if ((v ^ c) < 16 && (v & 15) > 11 && !movido(i + d)) {
+          *p = c = (u8)(c | 15);
           marca(i);
           cambios++;
           break;
@@ -369,45 +415,25 @@ CALIENTE inline void Motor::celda(int i, u8 c) {
   }
 
   // Química: mira a un vecino al azar.
-  {
+  if (e.quimica) {
     const int k = (r >> 6) & 7;
-    const int j = i + desp[k];
-    const u8 v = g[j];
-    if (v != BORDE) {
-      const Reac& R = reac[id][v >> 4];
-      if (R.prob && (azar.sig() >> 16) < R.prob && !movido(j) && reacciona(i, id, j, v, k)) return;
+    const u8 v = p[D[k]];
+    if ((e.quimica >> (v >> 4) & 1) && v != BORDE) {
+      const int j = i + D[k];
+      if ((azar.sig() >> 16) < reac[c >> 4][v >> 4].prob && !movido(j) && reacciona(i, c >> 4, j, v, k)) return;
     }
   }
 
-  // Cambios de estado. Se lee la temperatura de un bloque elegido con un pequeño
-  // salto al azar: equivale a interpolarla y evita fronteras cuadradas.
-  if ((e.calorEn != NADIE || e.frioEn != NADIE) && (r >> 9 & (e.conTemp ? 63u : 7u)) == 0) {
-    const int fila = i / S - 1, col = i % S - 4;
-    int by = entre((fila + (int)(r >> 13 & 7) - 3) >> 3, 0, nby - 1);
-    int bx = entre((col + (int)(r >> 17 & 7) - 3) >> 3, 0, nbx - 1);
-    float q = T[by * nbx + bx];
-    if (e.calorEn != NADIE && q > e.calorA) {
-      if (azar.real() * 60.0f < q - e.calorA + 4) {
-        g[i] = nace(e.calorEn);
-        marca(i);
-        cambios++;
-        return;
-      }
-    } else if (e.frioEn != NADIE && q < e.frioA) {
-      if (azar.real() * 30.0f < e.frioA - q + 2) {
-        g[i] = nace(e.frioEn);
-        marca(i);
-        cambios++;
-        return;
-      }
-    }
-  }
+  // Cambios de estado.
+  if (e.cambia && (r >> 9 & (e.conTemp ? 63u : 7u)) == 0 && cambiaEstado(p, r)) return;
 
   if (e.tipo == SOLIDO) return;
   if (e.espesa && (azar.sig() >> 24) < e.espesa) return;
 
-  // --- gas: viento, flotación y difusión se reparten el movimiento
+  // --- gas: viento, flotación y difusión se reparten el movimiento. En cada paso se
+  // mueve la mitad (en damero), el doble de lejos: igual de vivo por la mitad de cálculo.
   if (e.tipo == GAS) {
+    if ((i ^ bPar) & 1) return;
     const int flota = ((int)AIRE_DENS - e.dens) * 10;     // >0 sube
     const int empuje = modoG == G_CERO ? 0 : (flota < 0 ? -flota : flota);
     const int suma = bVMag * 3 + empuje + 34;
@@ -418,27 +444,28 @@ CALIENTE inline void Motor::celda(int i, u8 c) {
       if ((r >> 21 & 3) == 0) k += (r >> 23 & 1) ? 1 : -1;
       k &= 7;
     } else k = r >> 24 & 7;
-    int pasos = 1 + (bVMag > 40) + (bVMag > 80), j = i;
-    while (pasos-- && g[j + desp[k]] == 0) j += desp[k];
-    if (j != i) {
-      g[j] = c;
-      g[i] = 0;
-      marca(j);
+    const int d = D[k];
+    u8* z = p + d;
+    if (*z == 0) {
+      int pasos = 1 + (bVMag > 30) + (bVMag > 55) + (bVMag > 90);
+      while (pasos-- && z[d] == 0) z += d;
+      *z = c;
+      *p = 0;
+      marca((int)(z - g));
       return;
     }
-    j = i + desp[k];
-    const u8 v = g[j];
+    const u8 v = *z;
     if (v == BORDE) {
-      alBorde(i, j, c);
+      alBorde(i, i + d, c);
       return;
     }
-    if (movido(j)) return;
+    if (movido(i + d)) return;
     const Elem& o = elem[v >> 4];
     // Burbujas: un gas atraviesa líquidos y polvo; dos gases se mezclan.
-    if ((o.tipo == GAS && (v >> 4) != id) || (o.tipo == LIQUIDO && (r >> 27 & 1)) || (o.tipo == POLVO && (r >> 27) < 3)) {
-      g[j] = c;
-      g[i] = v;
-      marca(j);
+    if ((o.tipo == GAS && (v ^ c) > 15) || (o.tipo == LIQUIDO) || (o.tipo == POLVO && (r >> 27) < 6)) {
+      *z = c;
+      *p = v;
+      marca(i + d);
       marca(i);
     }
     return;
@@ -446,10 +473,10 @@ CALIENTE inline void Motor::celda(int i, u8 c) {
 
   // --- viento sobre polvo y líquidos: mueve más lo ligero
   if (bVMag > 6 && (r >> 24) * (u32)e.dens < (u32)bVMag * 55u) {
-    const int d = desp[((bVAng + (r & 31)) >> 5) & 7];
-    if (g[i + d] == 0) {
-      g[i + d] = c;
-      g[i] = 0;
+    const int d = D[((bVAng + (r & 31)) >> 5) & 7];
+    if (p[d] == 0) {
+      p[d] = c;
+      *p = 0;
       marca(i + d);
       cambios++;
       return;
@@ -459,52 +486,56 @@ CALIENTE inline void Motor::celda(int i, u8 c) {
 
   // --- caída
   const int k = ((bAng + (int)(r & 31)) >> 5) & 7;
-  const int d = desp[k];
-  u8 v = g[i + d];
-  if (v == 0) {
-    int j = i + d, pasos = e.cae - 1 + gExtra;
-    while (pasos-- > 0 && g[j + d] == 0) j += d;
-    g[j] = c;
-    g[i] = 0;
-    marca(j);
+  const int d = D[k];
+  u8 v = p[d];
+  if (v == 0 && (r >> 17 & 7)) {  // uno de cada ocho se desvía: así nada cae en bloque
+    u8* z = p + d;
+    int pasos = e.cae - 1 + gExtra - (int)(r >> 20 & 1);
+    while (pasos-- > 0 && z[d] == 0) z += d;
+    *z = c;
+    *p = 0;
+    marca((int)(z - g));
     cambios++;
     return;
   }
   if (v == BORDE) {
     if (borde != CERRADO && alBorde(i, i + d, c)) return;
-  } else if (v > 15) {  // hundirse en algo más ligero
+  } else if (v && (v ^ c) > 15) {  // hundirse en algo más ligero
     const Elem& o = elem[v >> 4];
     if (o.tipo != SOLIDO && o.dens < e.dens && !movido(i + d)) {
       if (o.tipo == GAS || (int)(r >> 24 & 63) < e.dens - o.dens + 6) {
-        g[i + d] = c;
-        g[i] = v;
+        p[d] = c;
+        *p = v;
         marca(i + d);
         marca(i);
         cambios++;
-        return;
       }
       return;
     }
   }
 
+  // Si lo de abajo aún va de paso, espera: si no, cada uno tropezaría con el vecino que
+  // acaba de caer y la fila entera se escurriría en diagonal, como una persiana.
+  if (movido(i + d)) return;
+
   // --- resbalar en diagonal
   int s = (r >> 5 & 1) ? 1 : -1;
   if (e.tipo == LIQUIDO || (r >> 9 & 255) < e.resbala) {
     for (int q = 0; q < 2; q++, s = -s) {
-      const int dd = desp[(k + s) & 7];
-      v = g[i + dd];
+      const int dd = D[(k + s) & 7];
+      v = p[dd];
       if (v == 0) {
-        g[i + dd] = c;
-        g[i] = 0;
+        p[dd] = c;
+        *p = 0;
         marca(i + dd);
         cambios++;
         return;
       }
-      if (v > 15 && !movido(i + dd)) {
+      if (v > 15 && (v ^ c) > 15) {
         const Elem& o = elem[v >> 4];
-        if (o.tipo != SOLIDO && o.dens < e.dens && (o.tipo == GAS || (r >> 17 & 7) == 0)) {
-          g[i + dd] = c;
-          g[i] = v;
+        if (o.tipo != SOLIDO && o.dens < e.dens && (o.tipo == GAS || (r >> 17 & 7) == 0) && !movido(i + dd)) {
+          p[dd] = c;
+          *p = v;
           marca(i + dd);
           marca(i);
           cambios++;
@@ -516,30 +547,179 @@ CALIENTE inline void Motor::celda(int i, u8 c) {
   if (e.tipo != LIQUIDO) return;
 
   // --- extenderse: corre hacia un lado hasta topar o encontrar por dónde caer
-  const int dl = desp[(k + 2 * s) & 7];
-  int j = i;
-  for (int q = 0; q < e.fluye; q++) {
-    if (g[j + dl] != 0) break;
-    j += dl;
-    if (g[j + d] == 0) break;
-  }
-  if (j != i) {
-    g[j] = c;
-    g[i] = 0;
-    marca(j);
+  const int dl = D[(k + 2 * s) & 7];
+  if (p[dl] == 0 && e.fluye) {
+    if (p[d] != BORDE && p[2 * d] == 0 && (r >> 22 & 3)) return;  // en plena caída no se abre en abanico
+    u8* z = p + dl;
+    for (int q = 1 + ((r >> 10 & 63) * e.fluye >> 6); --q > 0 && z[d] != 0 && z[dl] == 0;) z += dl;
+    *z = c;
+    *p = 0;
+    marca((int)(z - g));
     return;
   }
-  v = g[i + dl];
+  v = p[dl];
   if (v == BORDE) {
     if (borde != CERRADO) alBorde(i, i + dl, c);
-  } else if (v > 15 && (r >> 27) == 0 && !movido(i + dl)) {
+  } else if (v > 15 && (v ^ c) > 15 && (r >> 27) == 0) {
     // dos líquidos distintos se cruzan despacio por los lados
     const Elem& o = elem[v >> 4];
-    if (o.tipo == LIQUIDO && o.dens != e.dens) {
-      g[i + dl] = c;
-      g[i] = v;
+    if (o.tipo == LIQUIDO && o.dens != e.dens && !movido(i + dl)) {
+      p[dl] = c;
+      *p = v;
       marca(i + dl);
     }
+  }
+}
+
+// ---------------------------------------------------------------- presión
+// Un líquido que solo sabe caer y correr unos pasos tarda un minuto en nivelar un
+// mar. Aquí lo que está más alto empuja a lo más bajo a través del propio líquido,
+// y de regalo salen los vasos comunicantes.
+CALIENTE void Motor::pasoPresion() {
+  if (modoG == G_CENTRO) return redondea();
+  if (modoG != G_UNIFORME || !mascLiquidos) return;
+  const int k = (((int)gAngulo + 16) >> 5) & 7, arriba = desp[(k + 4) & 7], lado = desp[(k + 2) & 7];
+  const int tope = w * h / 1920 + 2;
+  for (int n = 0, hechos = 0; n < tope * 3 && hechos < tope; n++) {
+    const int i = idx(azar.hasta(w), azar.hasta(h));
+    const u8 id = g[i] >> 4;
+    if (!(mascLiquidos >> id & 1)) continue;
+    hechos++;
+    const Elem& e = elem[id];
+    const u32 r = azar.sig();
+    if ((r & 255) < e.espesa || (r >> 8 & 255) < e.espesa) continue;
+    const int paso = r >> 16 & 1 ? lado : -lado;
+    // Empuja a lo largo de su fila mientras tenga suelo: un chorro en el aire no aguanta presión.
+    auto firme = [&](u8 v) { return v == BORDE || !(mascGases >> (v >> 4) & 1); };
+    int a = i, b = i, ha = 0, hb = 0, q = 8 + (int)((r >> 17) * (u32)w >> 16);
+    for (; q > 0 && (g[b + paso] >> 4) == id && firme(g[b + paso - arriba]); q--) b += paso;
+    while ((g[a + arriba] >> 4) == id) a += arriba, ha++;
+    if (q > 0 && !firme(g[b + paso])) {  // llega a una pared libre: el agua sale por ella
+      b += paso - arriba;
+      hb = -1;
+    } else {
+      while ((g[b + arriba] >> 4) == id) b += arriba, hb++;
+    }
+    if (hb > ha) {
+      int z = a;
+      a = b, b = z;
+      z = ha, ha = hb, hb = z;
+    }
+    if (ha - hb < 2 + (hb < 0)) continue;
+    for (q = menor((ha - hb + 2) >> 2, 4 + (ha - hb) / 8); q > 0; q--, a -= arriba) {
+      b += arriba;
+      const u8 v = g[b];
+      if (firme(v)) break;
+      g[b] = g[a];
+      g[a] = v;
+    }
+  }
+}
+
+// En un planeta, lo suelto busca la esfera: lo que sobresale se corre hacia lo hundido.
+void Motor::redondea() {
+  const int cx = (int)suelo(gcx), cy = (int)suelo(gcy);
+  if (!dentro(cx, cy) || !(mascSueltos >> (g[idx(cx, cy)] >> 4) & 1)) return;
+  auto casilla = [&](float a, int r) {
+    const int x = (int)suelo(gcx + senoVueltas(a + 0.25f) * r), y = (int)suelo(gcy + senoVueltas(a) * r);
+    return dentro(x, y) ? idx(x, y) : -1;
+  };
+  auto radio = [&](float a) {
+    int r = 0, j;
+    while ((j = casilla(a, r + 1)) >= 0 && (mascSueltos >> (g[j] >> 4) & 1)) r++;
+    return r;
+  };
+  for (int n = 0; n < 5; n++) {
+    float a = azar.real(), b = azar.real();
+    int ra = radio(a), rb = radio(b);
+    if (rb > ra) {
+      const float z = a;
+      a = b, b = z;
+      const int q = ra;
+      ra = rb, rb = q;
+    }
+    const int alto = casilla(a, ra);
+    if (alto < 0) continue;
+    const Elem& e = elem[g[alto] >> 4];
+    const int sobra = ra - rb - (e.tipo == POLVO ? 2 + rb / 6 : 1);  // la arena admite montañas
+    if (sobra <= 0 || (azar.sig() >> 24) < e.espesa) continue;
+    for (int q = menor(sobra / 2 + 1, 4); q > 0; q--) {
+      const int o = casilla(a, ra--), z = casilla(b, ++rb);
+      if (o < 0 || z < 0 || o == z || g[z] == BORDE || !(mascGases >> (g[z] >> 4) & 1)) break;
+      const u8 v = g[z];
+      g[z] = g[o];
+      g[o] = v;
+    }
+  }
+}
+
+// Una fila, de ocho en ocho átomos. Ocho iguales rodeados de más de lo mismo se
+// resuelven de una vez: en el interior de un mar o de una montaña no puede pasar
+// nada nuevo, y así una pantalla llena de agua cuesta poco más que una vacía.
+CALIENTE void Motor::tramo(int y, int xa, int xb) {
+  const int paso = xa <= xb ? 1 : -1;
+  int n = (xb - xa) * paso + 1, x = xa;
+  u8* const fila = g + idx(0, y);
+  const int filaB = (y >> 3) * nbx, S_ = S;
+  bPar = (u8)((y + nTick) & 1);
+  while (n > 0) {
+    int m = paso > 0 ? 8 - (x & 7) : (x & 7) + 1;
+    if (m > n) m = n;
+    const int x0 = paso > 0 ? x : x - m + 1;
+    u8* const q = fila + x0;
+    x += m * paso;
+    n -= m;
+    if (m == 8) {
+      const u32a* p = (const u32a*)q;
+      const u32 a = p[0], b = p[1];
+      if (!(a | b)) continue;
+      const u32 id4 = (a & 0xF0u) * 0x01010101u;
+      if (!(((a ^ id4) | (b ^ id4)) & 0xF0F0F0F0u)) {
+        const Elem& e = elem[(a & 0xF0u) >> 4];
+        if (!e.activo) continue;
+        if (e.calma) {
+          const u32a *u = (const u32a*)(q - S_), *d = (const u32a*)(q + S_);
+          const u32 dist = ((u[0] ^ id4) | (u[1] ^ id4) | (d[0] ^ id4) | (d[1] ^ id4)) & 0xF0F0F0F0u;
+          if (!dist) {
+            const u32 lados = (q[-1] ^ id4) | (q[8] ^ id4) | (q[-1 - S_] ^ id4) | (q[8 - S_] ^ id4) | (q[S_ - 1] ^ id4) | (q[S_ + 8] ^ id4);
+            if (!(lados & 0xF0u)) {
+              if (e.interno) interior(q, e, filaB + (x0 >> 3));
+              continue;
+            }
+          }
+        }
+      }
+    }
+    const int b = filaB + (x0 >> 3);
+    bi = b;
+    bAng = gAng[b];
+    bVAng = vAng[b];
+    bVMag = vMag[b];
+    int lr = 0, lg = 0, lb = 0, nT = 0, sT = 0;
+    u8* p = paso > 0 ? q : q + m - 1;
+    for (; m > 0; m--, p += paso) {
+      const u8 c = *p;
+      if (c < 16) continue;
+      const Elem& e = elem[c >> 4];
+      if (!e.activo) continue;
+      // Las emisiones cuentan aunque el átomo ya se haya movido en este paso.
+      if (e.luz) {
+        int L = e.luz;
+        if (e.vidaP || e.pulso) L = L * ((c & 15) + 1) >> 4;
+        lr += e.lr * L;
+        lg += e.lg * L;
+        lb += e.lb * L;
+      }
+      if (e.conTemp) nT++, sT += e.temp;
+      celda(p, c, e);
+    }
+    if (lr | lg | lb) {
+      u16* a = ac + b * 3;
+      a[0] = (u16)menor(65535, a[0] + (lr >> 1));
+      a[1] = (u16)menor(65535, a[1] + (lg >> 1));
+      a[2] = (u16)menor(65535, a[2] + (lb >> 1));
+    }
+    if (nT) T[b] += ((float)sT - nT * T[b]) * 0.005f;
   }
 }
 
