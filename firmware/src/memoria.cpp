@@ -5,6 +5,7 @@
 #include "placa.h"
 #include <LittleFS.h>
 #include <Preferences.h>
+#include <bitset>
 #include "universos.h"  // generado por herramientas/datos.py
 
 Ajustes ajustes = {"", "", "", -1, 100, 60, false, {0}};
@@ -28,7 +29,8 @@ static File libro;                // guardado: lo mismo, desde la flash
 static File cuaderno;             // el que se está guardando
 static char cuadernoId[32];
 static int cuadernoBytes = 0;     // LittleFS no actualiza size() hasta cerrar el archivo
-static uint64_t vistos = 0;       // qué universos han salido ya en esta ronda
+static std::bitset<N_DE_FABRICA + MAX_GUARDADOS> vistos;  // los que han salido ya en esta ronda
+static int ultimo = 0;
 uint32_t dictado = 0;
 
 static bool limpiaId(const char* s, char* d) {
@@ -93,12 +95,15 @@ bool cargaUniverso(const char* pedido) {
 }
 void cargaOtro() {
   const int n = N_DE_FABRICA + nGuardados;
-  const uint64_t todos = n >= 64 ? ~0ull : (1ull << n) - 1;
-  if ((vistos & todos) == todos) vistos = 0;
-  int k;
-  do k = random(min(n, 64));
-  while (vistos >> k & 1);
-  vistos |= 1ull << k;
+  int quedan = n, k = 0;
+  for (int i = 0; i < n; i++) quedan -= vistos[i];
+  if (quedan <= 0) {  // otra ronda, sin empezar por el que ya está puesto
+    vistos.reset();
+    vistos.set(ultimo);
+    quedan = ultimo < n ? n - 1 : n;
+  }
+  for (int salta = random(quedan); vistos[k] || salta-- > 0;) k++;
+  vistos.set(ultimo = k);
   char id[32];
   if (k < N_DE_FABRICA) cargaUniverso(DE_FABRICA[k].id);
   else if (nombreGuardado(k - N_DE_FABRICA, id)) cargaUniverso(id);
