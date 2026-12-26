@@ -1,1 +1,139 @@
-# papaproyect
+# papaproyect · Demiurgo
+
+Un universo en la pantalla de un ESP32. Cada píxel es un átomo: cae, fluye, arde, crece o nada porque obedece unas leyes, y esas leyes las escribe una IA mientras tú miras. La IA no dibuja nada. Dicta la física y deja que pase.
+
+![Seis universos en marcha](docs/demiurgo.webp)
+
+Puedes pedirle lo que quieras («un faro en plena tormenta», «un reloj hecho de hormigas», «que llueva oro»), tocar la pantalla, contestar a sus preguntas o dejarla sola: sigue inventando, y si se va la WiFi la placa continúa por instinto.
+
+## Probarlo sin placa
+
+Abre `web/index.html` en el navegador. Es el mismo motor que corre en el ESP32, con treinta universos que se pueden tocar, inclinar y reescribir. No necesita conexión ni IA.
+
+## Ponerlo en la placa
+
+Hacen falta un ESP32 con pantalla en color, un cable USB de datos y [PlatformIO](https://platformio.org/install/cli) (`pip install platformio`).
+
+```sh
+cd firmware
+pio run -e cyd -t upload
+```
+
+Cambia `cyd` por el perfil de tu placa:
+
+| Perfil | Placa |
+|---|---|
+| `cyd` | La amarilla ESP32-2432S028R («Cheap Yellow Display») |
+| `auto` | Un ESP32 con pantalla que LovyanGFX reconoce sola: M5Stack, TTGO T-Display, WT32-SC01… |
+| `auto-s3` | Lo mismo con ESP32-S3 y PSRAM |
+| `suelta` | Un ESP32 y una pantalla SPI cableada por ti. Los pines se ponen en `firmware/platformio.ini` |
+| `redonda` | Lo mismo, con una GC9A01 redonda de 240 × 240 |
+
+Si los colores salen en negativo o cambiados, si la imagen está girada o si el táctil no acierta, mira los comentarios de `platformio.ini` y las órdenes `!gira` y `!calibra` de más abajo.
+
+La placa ya funciona sola. Va pasando por los universos que lleva dentro y los altera a su aire.
+
+- **Dedo**: vierte, empuja o hace estallar lo que toque en cada universo.
+- **Botón BOOT**: un toque pasa a otro universo. Mantenerlo un segundo hace que ocurra algo. Seis segundos abren la configuración de la WiFi.
+- **Lo que tenga la placa**: con acelerómetro, el agua cae hacia donde inclinas. En la amarilla, el led de detrás toma el color del universo, y el sensor de luz nota si apagas la habitación.
+
+## Darle una mente
+
+El cerebro es un programa que corre en tu ordenador y conecta la placa con Claude. Necesita [Node](https://nodejs.org) 20.12 o posterior y una cuenta de la API de Claude, que se paga aparte de claude.ai.
+
+```sh
+cd cerebro
+npm install
+ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart
+npm start
+```
+
+**Por WiFi.** La primera vez, la placa crea su propia red, «Demiurgo», y enseña la clave en la pantalla. Únete desde el móvil, dile cuál es tu WiFi (de 2,4 GHz) y ella encuentra el cerebro. Si no lo encuentra, escribe la IP del ordenador en esa misma página.
+
+**Por cable.** `SERIE=auto npm start`. No hace falta WiFi.
+
+Después abre `http://localhost:7777`, o desde el móvil la dirección que aparece al arrancar. Esa página pasa a ser el mando de la placa: le pides cosas, tocas su pantalla a distancia, ves las leyes según se dictan y guardas en ella los universos que te gusten.
+
+La IA saluda al llegar, cambia algo cada tres minutos, responde si tocas la pantalla y pregunta cuando le apetece, con botones que se pulsan en la placa. Si no hay nadie delante se va espaciando hasta una vez por hora.
+
+### Lo que cuesta
+
+El cerebro se para al llegar a un dólar al día, y la placa sigue por instinto hasta el siguiente. Calculo entre 3 y 6 céntimos de dólar por intervención con el modelo que viene puesto, Claude Opus 5.6, y una décima de céntimo con Claude Haiku 5.5. Es una estimación por el tamaño de los mensajes; el gasto real sale en la página y en el terminal.
+
+El límite, el modelo, la frecuencia y los puertos se cambian en `cerebro/.env`. Copia `cerebro/.env.ejemplo`, que lo explica todo. Con `CADA_MINUTOS=0` la IA solo actúa cuando le hablas o contestas a algo suyo.
+
+### Privacidad
+
+- A Claude le llega lo que escribes, la hora, las leyes y el estado del universo, y una imagen de lo que hay en la pantalla. No hay cámara ni micrófono.
+- Cualquiera que esté en tu WiFi puede abrir la página y gastar el presupuesto. Con `SOLO_AQUI=1` solo entra tu ordenador, y la placa va por cable.
+- La clave de la API se queda en tu ordenador. No pasa por la placa ni por la página.
+- Opus 5.6 exige que tu cuenta guarde los datos 30 días. Si Claude rechaza una petición, el cerebro la pasa a otro modelo de Claude, sin que tengas que hacer nada.
+
+### Si no conecta
+
+- En Windows, instala Node en Windows, no dentro de WSL: desde ahí la placa no lo encuentra. Cuando el cortafuegos pregunte, permite las redes privadas.
+- Algunas WiFi de invitados o de oficina no dejan que los aparatos se vean entre sí. Usa el cable.
+- `!estado` cuenta en qué punto está la conexión.
+
+## Hablar con la placa por USB
+
+`pio device monitor` abre una consola. Lo que escribas en Génesis se cumple al momento, y lo que empieza por `!` es para la placa:
+
+| Orden | Qué hace |
+|---|---|
+| `!siguiente`, `!lista`, `!carga isla` | Otro universo, los que hay, uno en concreto |
+| `!wifi "red" "clave"`, `!portal` | Conectar desde aquí, o configurarlo desde el móvil |
+| `!cerebro 192.168.1.20` | Dónde está el cerebro. Sin nada, lo busca |
+| `!brillo 60`, `!gira 0` a `3`, `!calibra` | Pantalla y táctil |
+| `!estado`, `!ayuda` | Cómo va, y el resto de órdenes |
+
+## Génesis, el lenguaje de los universos
+
+Una orden por línea, y cada una se cumple en cuanto llega. Con esto hay un volcán bajo la nieve que se derrite solo:
+
+```genesis
+UNIVERSO "Deshielo"
+CIELO #0a1230 #2a2f5c #7a5a7a estrellas=40
+LUZ 60
+PINTA nieve terreno 80 9
+PINTA roca poligono 18 100 44 40 56 40 82 100
+PINTA lava rect 47 40 53 94
+EMISOR nieve 50 0 ritmo=60 ancho=100
+CADA 12 HAZ EMISOR lava 50 38 ritmo=150 vy=-80 abre=25 dura=1.5
+DEDO lava 3
+```
+
+Se pueden inventar materias, reacciones entre ellas, criaturas con sus gustos y sus miedos, juegos con reglas, relojes. Todo está en [docs/GENESIS.md](docs/GENESIS.md), que es también lo que lee la IA, y los treinta ejemplos en [universos/](universos). El mayor ocupa 867 bytes.
+
+![Los treinta universos](docs/universos.jpg)
+
+Para añadir uno tuyo, déjalo en `universos/` y ejecuta `web/construir.sh`. Sale en la página y va dentro del firmware la próxima vez que lo grabes.
+
+## Por dentro
+
+- **Un byte por átomo**: medio para la materia y medio para su energía (calor, edad o excitación). Una pantalla de 320 × 240 son 75 KB, y así cabe en un ESP32 corriente, sin memoria añadida. En pantallas mayores, si no hay sitio, cada átomo ocupa 2 × 2 píxeles.
+- **Dos núcleos**: uno calcula 32 pasos de física por segundo y el otro pinta en franjas, sin guardar nunca un fotograma entero.
+- **Un solo motor** en C++ sin dependencias (`motor/`), que se compila igual para la placa, para la web y para las pruebas.
+- **Texto en los dos sentidos**: la IA manda leyes y la placa cuenta cómo va, qué no ha entendido y qué ha hecho la persona. El protocolo es el mismo por WiFi que por cable.
+
+| Carpeta | Contenido |
+|---|---|
+| `motor/` | La física, el pintor, el intérprete de Génesis y el instinto |
+| `firmware/` | El programa del ESP32 |
+| `web/` | La página: simulador y mando |
+| `cerebro/` | El servidor que habla con Claude |
+| `universos/`, `docs/` | Los ejemplos y la guía del lenguaje |
+| `pruebas/`, `herramientas/` | Comprobaciones, y lo que genera los archivos derivados |
+
+## Comprobarlo
+
+```sh
+pruebas/correr.sh          # el motor: física, memoria y textos al azar (necesita g++)
+cd cerebro && npm test     # el cerebro y la página, con un Claude simulado
+```
+
+La página se prueba en un navegador si está Playwright. `pruebas/placa.py` arranca el firmware en el [QEMU de Espressif](https://github.com/espressif/qemu/releases) y habla con él; su cabecera explica cómo.
+
+### Qué está probado y qué no
+
+El motor, la página y el cerebro pasan sus pruebas, y el firmware arranca y conversa en el emulador. **Todavía no ha corrido en una placa de verdad.** El emulador no tiene pantalla ni WiFi, así que los colores, el táctil, la conexión y la velocidad (unos 30 fotogramas por segundo, calculados) están por comprobar. Tampoco se ha probado aún contra la API real de Claude.

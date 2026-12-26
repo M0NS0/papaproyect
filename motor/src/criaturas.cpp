@@ -47,6 +47,13 @@ void Motor::pasoCriaturas() {
     sigue[i] = cabeza[c];
     cabeza[c] = (u16)i;
   }
+  // Quien ni se junta, ni caza, ni siente atracción por nadie solo se fija en no chocar.
+  lejos = 0;
+  for (int k = 0; k < MAX_ESP; k++) {
+    bool mira = esp[k].junta > 0 || esp[k].caza;
+    for (int o = 0; o < MAX_ESP; o++) mira |= esp[k].atrae[o] != 0;
+    lejos |= mira << k;
+  }
   const int total = nPart;  // las que nazcan ahora esperan al paso siguiente
   for (int i = 0; i < total; i++) {
     if (part[i].esp == BALA) {
@@ -172,7 +179,7 @@ void Motor::criatura(int i) {
 
   // --- los demás
   if (e.social) {
-    const float ve = e.ve, ve2 = ve * ve, rmin = (1.5f + e.radio * 1.5f) * yo * yo;
+    const float rmin = (1.5f + e.radio * 1.5f) * yo * yo, ve = lejos >> p.esp & 1 ? e.ve : menor(rmin, e.ve), ve2 = ve * ve;
     float jx = 0, jy = 0;
     int nj = 0, cupo = 44;
     const int x0 = entre((int)(p.x - ve) / LADO_C, 0, ncx - 1), x1 = entre((int)(p.x + ve) / LADO_C, 0, ncx - 1);
@@ -258,8 +265,9 @@ void Motor::criatura(int i) {
   gradiente(e.busca, 1);
   gradiente(e.evita, -1);
 
-  // --- figura: nadan hacia la curva f(x,y,t)=0 y la recorren
-  if (e.figura == 1) {
+  // --- figura: nadan hacia la curva f(x,y,t)=0 y la recorren. La fórmula es lo más caro de
+  // una criatura, y hay que calcularla tres veces: se turnan, la mitad en cada paso.
+  if (e.figura == 1 && ((nTick + i) & 1)) {
     const float esc = menor(w, h) * 0.5f, EPS = 0.015f;
     Entorno en = entorno();
     entornoEn(en, p.x, p.y);
@@ -273,8 +281,8 @@ void Motor::criatura(int i) {
     const float d = entre(-f0 / m, -1.0f, 1.0f) * esc;  // distancia con signo, en píxeles
     const float k = entre(absf(d) / 8.0f, 0.0f, 1.0f), s = d > 0 ? 1.0f : -1.0f;
     const float qx = gx / m, qy = gy / m;
-    ax += (qx * s * k * vel * 1.5f - qy * (1 - k) * vel * 0.8f - p.vx) * 0.3f;
-    ay += (qy * s * k * vel * 1.5f + qx * (1 - k) * vel * 0.8f - p.vy) * 0.3f;
+    ax += (qx * s * k * vel * 1.5f - qy * (1 - k) * vel * 0.8f - p.vx) * 0.5f;
+    ay += (qy * s * k * vel * 1.5f + qx * (1 - k) * vel * 0.8f - p.vy) * 0.5f;
   } else if (e.figura == 2 && nMetas > 0) {
     const u16* m = metas[(u32)i * 61u % (u32)nMetas];
     float dx = m[0] - p.x, dy = m[1] - p.y;

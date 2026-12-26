@@ -275,6 +275,7 @@ class Motor {
   u32 cieloRB = 0, cieloG = 0;              // el cielo de esa pareja, sin luces, en 8.8
   i8 ola[72];                               // vaivén de la luz en el agua, en esa pareja
   int maxPart = 0, nPart = 0;
+  u8 lejos = 0;  // máscara de las especies que miran más allá de lo que tocan
   int bytesUsados = 0;
 
   // ---- leyes
