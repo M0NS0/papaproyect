@@ -1,0 +1,10 @@
+UNIVERSO "Mil soles"
+CIELO #02020a #05040f #02020a estrellas=90
+LUZ 40
+GRAVEDAD cero
+ELEMENTO polvillo solido c=#eaf2ff,#7f9fff,#6a3fc0,#140a2a vida=3 luz=1
+ELEMENTO nucleo solido c=#fffbe8,#ffe6a0,#ffb860 luz=9 brilla=4
+CRIATURA sol 340 libre punto c=#ffffff vel=16 inercia=92 deja=polvillo tam=1.8 grupo=-30 ve=9
+PINTA nucleo elipse 50 50 5 4
+FIGURA sol "min(cos(2*a-5*log(r+0.04)+t*0.5)-0.1,(1-r)*6)"
+DEDO atrae

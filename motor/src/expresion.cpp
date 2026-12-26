@@ -3,10 +3,13 @@
 
 namespace demiurgo {
 
+// Los datos llevan su índice en el mismo byte: las fórmulas ocupan la mitad y van más deprisa.
+constexpr u8 O_NUM = 0x80;  // | índice de constante
+constexpr u8 O_VAR = 0x90;  // | variable
+constexpr u8 O_POB = 0xA0;  // | índice de población
+static_assert(Expresion::MAX_CTE <= 16 && N_VARIABLES <= 16, "no caben en su mitad del byte");
+
 enum Op : u8 {
-  O_NUM,  // + índice de constante
-  O_VAR,  // + variable
-  O_POB,  // + índice de población
   O_SUMA, O_RESTA, O_MULT, O_DIV, O_MOD, O_POT, O_NEG,
   O_MENOR, O_MAYOR, O_IGUAL, O_Y, O_O,
   O_SEN, O_COS, O_TAN, O_ABS, O_RAIZ, O_EXP, O_LOG, O_PISO, O_SIGNO,
@@ -79,13 +82,14 @@ struct Compilador {
     if (pila > Expresion::MAX_PILA || pila < 0) ok = false;
   }
   void numero(float v) {
-    if (e.nc >= Expresion::MAX_CTE) {
+    int k = 0;
+    while (k < e.nc && e.cte[k] != v) k++;  // la que se repite se guarda una vez
+    if (k >= Expresion::MAX_CTE) {
       ok = false;
       return;
     }
-    emite(O_NUM);
-    emite(e.nc);
-    e.cte[e.nc++] = v;
+    if (k == e.nc) e.cte[e.nc++] = v;
+    emite((u8)(O_NUM | k));
     apila(1);
   }
 
@@ -173,15 +177,13 @@ struct Compilador {
         // Primero los nombres del universo: si la IA crea un elemento "a", manda él.
         int k = res ? res(yo, s, n) : -1;
         if (k >= 0) {
-          emite(O_POB);
-          emite((u8)k);
+          emite((u8)(O_POB | k));
           apila(1);
         } else {
           bool hallada = false;
           for (const NombreVar& v : VARIABLES)
             if (nombreIgual(s, n, v.nombre)) {
-              emite(O_VAR);
-              emite(v.v);
+              emite((u8)(O_VAR | v.v));
               apila(1);
               hallada = true;
               break;
@@ -336,10 +338,12 @@ float Expresion::evalua(const Entorno& e) const {
   float pila[MAX_PILA + 1];
   int k = -1;
   for (int i = 0; i < n; i++) {
-    switch (cod[i]) {
-      case O_NUM: pila[++k] = cte[cod[++i]]; break;
-      case O_VAR: pila[++k] = e.v[cod[++i]]; break;
-      case O_POB: pila[++k] = e.poblacion ? e.poblacion[cod[++i]] : (++i, 0.0f); break;
+    const u8 c = cod[i];
+    if (c & 0x80) {
+      pila[++k] = c < O_VAR ? cte[c & 15] : c < O_POB ? e.v[c & 15] : e.poblacion ? e.poblacion[c & 31] : 0.0f;
+      continue;
+    }
+    switch (c) {
       case O_RND: pila[++k] = e.azar->real(); break;
       case O_SUMA: k--; pila[k] += pila[k + 1]; break;
       case O_RESTA: k--; pila[k] -= pila[k + 1]; break;

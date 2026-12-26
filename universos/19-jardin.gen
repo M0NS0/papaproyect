@@ -1,0 +1,18 @@
+UNIVERSO "Un jardín en un minuto"
+CIELO #6fb8e8 #b0dcf0 #f8ecd0
+LUZ 100
+PINTA tierra terreno 86 8
+ELEMENTO tallo solido blando c=#3f9f4a,#57b85a,#2f8a3e
+ELEMENTO boton solido blando c=#ffe27a,#ffc93a
+ELEMENTO petalo solido blando c=#ff5f8f,#ff9ac0,#ffd0e0
+ELEMENTO azulete solido blando c=#5f7fff,#9ab0ff,#d8e0ff
+PINTA tallo brotes 1 densidad=9 sobre=tierra
+REACCION tallo+vacio=tallo+tallo 40 max=1 dir=vertical
+REACCION tallo+vacio=tallo+tallo 5 max=1 dir=arriba tambien
+REACCION tallo+vacio=tallo+boton 3 max=1 dir=arriba tambien
+REACCION boton+vacio=boton+petalo 12 max=1
+REACCION boton+vacio=boton+azulete 8 max=1 tambien
+CRIATURA abeja 6 busca=boton
+CRIATURA mariposa 6 busca=petalo
+CADA 60 HAZ QUITA tallo ; QUITA petalo ; QUITA azulete ; QUITA boton ; PINTA tallo brotes 1 densidad=9 sobre=tierra
+DEDO boton 1

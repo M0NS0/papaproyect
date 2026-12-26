@@ -1,0 +1,15 @@
+UNIVERSO "Alguien mira"
+CIELO #0a0a14 #14101e #0a0a14
+LUZ 40
+GRAVEDAD cero
+ELEMENTO fibra solido c=#f4ffe0,#7ff0a0,#1f8f7a,#0a2a2c vida=2.6 luz=2
+ELEMENTO ambar solido c=#fff0b0,#ffb040,#8a4a10,#2a1606 vida=1.6 luz=2
+ELEMENTO borde solido c=#ffffff,#a8b8e0,#3a4468 vida=1.2
+CRIATURA parpado 110 libre punto c=#ffffff vel=34 inercia=85 deja=borde
+CRIATURA iris 210 libre punto c=#e8ffd8 vel=22 inercia=80 deja=fibra tam=1.4
+CRIATURA niña 60 libre punto c=#fff0c0 vel=16 inercia=85 caos=12 deja=ambar
+FIGURA parpado "0.56*(1-(x/0.97)^2)*(1-0.95*(fract(t/6)<0.05))-abs(y)"
+FIGURA iris "0.26+0.045*sin(16*atan2(y-(ty-50)/120,x-(tx-50)/80)+t)-hypot(x-(tx-50)/80,y-(ty-50)/120)"
+FIGURA niña "0.08+(100-sala)/900-hypot(x-(tx-50)/80,y-(ty-50)/120)"
+DEDO nada
+DI "Te veo. Pasa el dedo despacio."

@@ -1,0 +1,14 @@
+UNIVERSO "Gruta de cristal"
+CIELO #0a1420 #0e1c2c #143040
+LUZ 48
+PINTA roca todo
+PINTA vacio formula "noise(x*2.2+3,y*2.6)>0.46"
+ELEMENTO cristal luz=3 brilla=6
+PINTA cristal brotes 9 densidad=14 sobre=roca
+PINTA agua rect 0 78 100 100
+ELEMENTO hongo solido c=#7dffcf,#1fb98f luz=6 brilla=3
+PINTA hongo brotes 3 densidad=14 sobre=roca
+CRIATURA luciernaga 18
+CRIATURA medusa 6
+EMISOR agua 35 5 ritmo=50
+DI "Bajo la montaña, los hongos inventaron la luz."

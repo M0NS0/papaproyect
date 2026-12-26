@@ -1,0 +1,10 @@
+UNIVERSO "La hora en luciérnagas"
+CIELO #050a1c #0a1630 #14284a estrellas=70
+LUZ 26
+PINTA tierra terreno 88 9
+PINTA hierba brotes 7 densidad=80 sobre=tierra
+PINTA madera arbol 5 30
+PINTA madera arbol 96 26
+CRIATURA lucero 280 libre punto c=#e8ff8a,#b0e040 vel=22 inercia=70 caos=20 luz=3 tam=1.8
+FIGURA lucero texto "{reloj}" 50 40 26
+CADA 30 HAZ FIGURA lucero no ; TRAS 3 HAZ FIGURA lucero texto "{reloj}" 50 40 26

@@ -530,7 +530,7 @@ struct Interprete {
     m.refrescaMascaras();
   }
 
-  // ---------------------------------------------------------------- REACCION a+b=c+d 10 [max=] [dir=]
+  // ---------------------------------------------------------------- REACCION a+b=c+d 10 [max=] [dir=] [tambien]
   bool reaccion(bool natural) {
     Trozo* q = natural ? &t[0] : suelto();
     if (!q) {
@@ -555,6 +555,9 @@ struct Interprete {
       aviso("escribe a+b=c+d", q->s, q->n);
       return false;
     }
+    bool suma = false;  // además de la que ya tenga la pareja, en vez de sustituirla
+    for (int i = 1; i < nt; i++)
+      if (!t[i].v && !t[i].usado && cual(t[i].s, t[i].n, "tambien/ademas/also") >= 0) suma = t[i].usado = true;
     const float pr = num("prob/p", 10);
     const int max = (int)numClave("max", 0);
     int dir = 0;
@@ -576,7 +579,7 @@ struct Interprete {
     if (natural) {
       const int ea = m.buscaElem(p[0], l[0]), eb = m.buscaElem(p[1], l[1]);
       if (ea < 0 || eb < 0 || m.reac[ea][eb].prob) return false;
-      m.ponReaccion(ea, eb, futuro(p[2], l[2]), futuro(p[3], l[3]), prob, max, dir);
+      m.ponReaccion(ea, eb, futuro(p[2], l[2]), futuro(p[3], l[3]), prob, max, dir, false);
       return true;
     }
     int com = m.buscaElem(p[1], l[1]) < 0 ? cual(p[1], l[1], COMODIN) : -1;
@@ -590,14 +593,16 @@ struct Interprete {
     const int ea = elem(p[0], l[0]);
     if (ea < 0) return false;
     if (com >= 0) {
-      Comodin& c = m.comodin[m.nComodin < MAX_COMODIN ? m.nComodin++ : MAX_COMODIN - 1];
-      c.a = (u8)ea;
-      c.tipo = (u8)com;
-      c.c = futuro(p[2], l[2]);
-      c.d = cual(p[3], l[3], COMODIN) >= 0 ? NADIE : futuro(p[3], l[3]);  // NADIE = se queda como está
-      c.prob = prob;
-      c.max = (u8)max;
-      c.dir = (u8)dir;
+      const u8 cc = futuro(p[2], l[2]), cd = cual(p[3], l[3], COMODIN) >= 0 ? NADIE : futuro(p[3], l[3]);  // NADIE = se queda como está
+      // El mismo comodín otra vez es un retoque: lo que puso antes se olvida.
+      int k = 0;
+      while (k < m.nComodin && !(m.comodin[k].a == ea && m.comodin[k].tipo == com && m.comodin[k].suma == suma &&
+                                 (!suma || (m.comodin[k].c == cc && m.comodin[k].d == cd))))
+        k++;
+      if (k < m.nComodin && !suma) m.olvidaComodin(m.comodin[k]);
+      else if (k == m.nComodin && k < MAX_COMODIN) m.nComodin++;
+      Comodin& c = m.comodin[menor(k, MAX_COMODIN - 1)];
+      c = {(u8)ea, (u8)com, cc, cd, (u8)max, (u8)dir, prob, suma};
       for (int k2 = 1; k2 < MAX_ELEM; k2++)
         if (m.elem[k2].usado) m.aplicaComodines(k2);
       m.refrescaMascaras();
@@ -605,7 +610,8 @@ struct Interprete {
     }
     const int eb = elem(p[1], l[1]);
     if (eb < 0) return false;
-    m.ponReaccion(ea, eb, futuro(p[2], l[2]), futuro(p[3], l[3]), prob, max, dir);
+    if (!m.ponReaccion(ea, eb, futuro(p[2], l[2]), futuro(p[3], l[3]), prob, max, dir, suma))
+      aviso("demasiadas reacciones con tambien", q->s, q->n);
     m.refrescaMascaras();
     return true;
   }
@@ -621,6 +627,7 @@ struct Interprete {
         hallada = true;
         break;
       }
+    const bool bola = hallada && s == FORMAS[1].leyes;  // la segunda de la lista
     int W = 0, H = 1, c = 0, llenos = 0;
     for (int i = 0; i < n; i++) {
       const char x = s[i];
@@ -635,6 +642,7 @@ struct Interprete {
       if (x != '.' && x != ' ' && x != '_') llenos++;
     }
     if (!llenos || W > 60 || H > 60) return false;
+    e.bola = bola;
     e.nPts = 0;
     int x = 0, y = 0, k = 0;
     e.base = -127;
@@ -1570,6 +1578,7 @@ int Motor::asegura(const char* s, int n) {
     for (int k = 1; k < MAX_ELEM; k++) cambia(elem[k].muere), cambia(elem[k].calorEn), cambia(elem[k].frioEn);
     for (int k = 0; k < MAX_ELEM; k++)
       for (int q = 0; q < MAX_ELEM; q++) cambia(reac[k][q].a), cambia(reac[k][q].b);
+    for (Reac& o : otras) cambia(o.a), cambia(o.b);
     for (int k = 0; k < MAX_ESP; k++) {
       Especie& z = esp[k];
       cambia(z.come), cambia(z.deja), cambia(z.muere), cambia(z.busca), cambia(z.evita);
@@ -1602,8 +1611,19 @@ void Motor::completaElem(int id) {
 void Motor::aplicaComodines(int id) {
   for (int k = 0; k < nComodin; k++) {
     const Comodin& c = comodin[k];
-    if (c.a == id || !elem[c.a].usado || (c.tipo < 4 && elem[id].tipo != c.tipo) || reac[c.a][id].prob) continue;
-    ponReaccion(c.a, id, c.c, c.d == NADIE ? id : c.d, c.prob, c.max, c.dir);
+    if (c.a == id || !elem[c.a].usado || (c.tipo < 4 && elem[id].tipo != c.tipo) || (!c.suma && reac[c.a][id].prob)) continue;
+    ponReaccion(c.a, id, c.c, c.d == NADIE ? id : c.d, c.prob, c.max, c.dir, c.suma);
+  }
+}
+
+// Quita las reacciones que puso un comodín, y solo esas.
+void Motor::olvidaComodin(const Comodin& c) {
+  for (int id = 1; id < MAX_ELEM; id++) {
+    if (c.a == id || !elem[id].usado || (c.tipo < 4 && elem[id].tipo != c.tipo)) continue;
+    const int d = c.d == NADIE ? id : c.d;
+    Reac &r = reac[c.a][id], &q = reac[id][c.a];
+    if (r.a == c.c && r.b == d) borraReaccion(r);
+    if (q.a == d && q.b == c.c) borraReaccion(q);
   }
 }
 
@@ -1614,29 +1634,70 @@ int Motor::resuelve(int cod) {
   return id > 0 ? id : 0;
 }
 
-void Motor::ponReaccion(int a, int b, int c, int d, int prob, int max, int dir) {
+// La ley de una pareja. Sustituye a la que tuviera o, con `suma`, se añade como otro
+// desenlace posible. Devuelve falso si ya no caben más.
+bool Motor::ponReaccion(int a, int b, int c, int d, int prob, int max, int dir, bool suma) {
   if (!a) {  // el vacío no actúa: actúa el otro
-    if (!b) return;
+    if (!b) return true;
     int q = a;
     a = b, b = q, q = c, c = d, d = q;
     dir = (dir << 4 | dir >> 4) & 255;
   }
-  Reac& r = reac[a][b];
-  r.prob = (u16)prob;
-  r.a = (u8)c;
-  r.b = (u8)d;
-  r.max = (u8)entre(max, 0, 8);
-  r.dir = (u8)dir;
-  if (a == b || !b) return;
-  Reac& q = reac[b][a];
-  if (max || dir) {  // solo cuenta desde el primero
-    q.prob = 0;
-    return;
+  const Reac ida = {(u16)prob, (u8)c, (u8)d, (u8)entre(max, 0, 8), (u8)dir}, vuelta = {(u16)prob, (u8)d, (u8)c, 0, 0};
+  if (!suma) borraReaccion(reac[a][b]);
+  bool cabe = sumaReaccion(reac[a][b], ida);
+  if (a == b || !b) return cabe;
+  if (!suma) borraReaccion(reac[b][a]);
+  if (!max && !dir) cabe &= sumaReaccion(reac[b][a], vuelta);  // si no, solo cuenta desde el primero
+  return cabe;
+}
+
+bool Motor::sumaReaccion(Reac& r, const Reac& n) {
+  auto igual = [&](const Reac& o) { return o.a == n.a && o.b == n.b && o.dir == n.dir; };
+  auto libre = [&] {
+    int k = 0;
+    while (k < MAX_OTRAS && otras[k].prob) k++;
+    return k;
+  };
+  if (r.max < 16 && (!r.prob || igual(r))) {
+    r = n;
+    return true;
   }
-  q.prob = (u16)prob;
-  q.a = (u8)d;
-  q.b = (u8)c;
-  q.max = q.dir = 0;
+  if (r.max < 16) {  // la segunda de la pareja: las dos pasan a la lista
+    if (!n.prob) return true;
+    const int k = libre();
+    if (k == MAX_OTRAS) return false;
+    otras[k] = r;
+    r.max = (u8)((k + 1) << 4);
+  }
+  int k = r.max >> 4;
+  while (!igual(otras[k - 1]) && otras[k - 1].max > 15) k = otras[k - 1].max >> 4;
+  Reac& o = otras[k - 1];
+  bool cabe = true;
+  if (igual(o)) {
+    o.prob = (u16)mayor((int)n.prob, 1);
+    o.max = (u8)((o.max & 0xF0) | n.max);
+  } else if (n.prob) {
+    const int z = libre();
+    cabe = z < MAX_OTRAS;
+    if (cabe) {
+      otras[z] = n;
+      o.max |= (u8)((z + 1) << 4);
+    }
+  }
+  u32 suma = 0;
+  for (int q = r.max >> 4; q; q = otras[q - 1].max >> 4) suma += otras[q - 1].prob;
+  r.prob = (u16)menor(suma, (u32)65535);
+  return cabe;
+}
+
+void Motor::borraReaccion(Reac& r) {
+  for (int k = r.max >> 4; k;) {
+    Reac& o = otras[k - 1];
+    k = o.max >> 4;
+    pon(&o, 0, sizeof o);
+  }
+  pon(&r, 0, sizeof r);
 }
 
 void Motor::borraElem(int id) {
@@ -1655,9 +1716,10 @@ void Motor::borraElem(int id) {
   for (int a = 0; a < MAX_ELEM; a++)
     for (int b = 0; b < MAX_ELEM; b++) {
       Reac& r = reac[a][b];
-      if (a == id || b == id) pon(&r, 0, sizeof r);
+      if (a == id || b == id) borraReaccion(r);
       else limpia(r.a, 0), limpia(r.b, 0);
     }
+  for (Reac& o : otras) limpia(o.a, 0), limpia(o.b, 0);
   for (int k = 0; k < MAX_ESP; k++) {
     Especie& e = esp[k];
     e.en &= (u16) ~(1u << id);
@@ -1769,6 +1831,7 @@ void Motor::borraTodo() {
   }
   pon(elem, 0, sizeof elem);
   pon(reac, 0, sizeof reac);
+  pon(otras, 0, sizeof otras);
   for (int k = 0; k < MAX_ESP; k++) esp[k].usada = false, esp[k].figura = 0;
   for (int k = 0; k < MAX_EMISOR; k++) emisor[k].vivo = false;
   for (int k = 0; k < MAX_REGLA; k++) regla[k].tipo = R_LIBRE;

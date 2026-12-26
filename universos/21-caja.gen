@@ -1,0 +1,13 @@
+UNIVERSO "La caja que gira"
+CIELO #14101e #1e182c #281e3c
+LUZ 95
+ELEMENTO tintarosa liquido d=70 fluye=8 c=#ff4f8a,#ff7aa8
+ELEMENTO tintacian liquido d=50 fluye=8 c=#2ad1e0,#5af0f0
+ELEMENTO tintasol liquido d=30 fluye=8 c=#ffd23f,#ffe98a
+ELEMENTO clavo solido c=#f4ecff,#c8b8e8
+REPITE 15 HAZ PINTA clavo circulo 12+(i%5)*19 20+floor(i/5)*30 3
+PINTA tintarosa rect 0 76 100 100
+PINTA tintacian rect 0 58 100 76
+PINTA tintasol rect 0 42 100 58
+CADA 9 HAZ GRAVEDAD 90+90*floor(t/9)
+DEDO clavo 3

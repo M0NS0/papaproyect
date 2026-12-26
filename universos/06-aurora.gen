@@ -1,0 +1,15 @@
+UNIVERSO "Aurora"
+CIELO #030716 #071230 #10264a estrellas=110
+LUZ 40
+TEMPERATURA -12
+BORDE envuelve
+ELEMENTO aurora gas d=1 c=#d8ffe8,#3dff9a,#1f9fb0,#5a2a9a vida=2.4 luz=1
+ELEMENTO suelo solido c=#eef6ff,#dce8f8,#c8d8f0
+PINTA suelo terreno 84 9
+PINTA madera arbol 10 32 tipo=pino
+PINTA madera arbol 20 22 tipo=pino
+PINTA madera arbol 88 36 tipo=pino
+PINTA madera arbol 78 24 tipo=pino
+CRIATURA velo 200 libre punto c=#d8ffe8 vel=20 inercia=80 deja=aurora caos=10
+FIGURA velo "y+0.12-0.16*sin(x*2.36+t*0.4)-0.09*sin(x*4.72-t*0.7)"
+CRIATURA reno 4 anda forma="....+.+|.....#.|#####..|#####..|#...#.." c=#8a6a4a,#e8d8c0 vel=4 tam=1.8

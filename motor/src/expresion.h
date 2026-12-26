@@ -43,10 +43,8 @@ struct Expresion {
 
   bool vacia() const { return n == 0; }
   void fija(float v) {
-    n = 2;
-    nc = 1;
-    cod[0] = 0;
-    cod[1] = 0;
+    n = nc = 1;
+    cod[0] = 0x80;  // la constante 0
     cte[0] = v;
   }
   // Compila s[0..largo). Devuelve false (y deja la expresión vacía) si no se entiende.

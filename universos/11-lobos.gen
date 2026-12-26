@@ -1,0 +1,12 @@
+UNIVERSO "Lobos y ovejas"
+CIELO #5a4028 #6a4c30 #5a4028
+LUZ 100
+GRAVEDAD cero
+ELEMENTO pasto solido c=#4f9f3a,#5cad44,#438f32
+PINTA pasto todo
+REACCION vacio+pasto=pasto+pasto 1
+CRIATURA oveja 50 libre forma=oveja c=#ffffff,#2a2a2a vel=6 caos=20 inercia=80 come=pasto cria=170 hambre=9 grupo=8 ve=16
+CRIATURA lobo 5 libre forma="##...##|.######|.#...#." c=#22222c,#000000 vel=9 caos=15 inercia=85 caza=oveja cria=4 hambre=16 ve=20 tam=1.4
+CADA 15 HAZ DI "{oveja} ovejas y {lobo} lobos."
+CUANDO oveja<6 y t>5 HAZ NACE oveja 12 rnd(100) rnd(100) 12
+CUANDO lobo<1 y t>5 HAZ TRAS 10 HAZ NACE lobo 3 rnd(100) rnd(100) 5

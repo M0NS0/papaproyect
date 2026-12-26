@@ -1,0 +1,11 @@
+UNIVERSO "Mar de ardora"
+CIELO #02030c #050a1c #0a1630 estrellas=120
+LUZ 14
+ELEMENTO ardora solido c=#eaffff,#3ff0ff,#0a5a90,#041a38 pulso=12 luz=3
+PINTA ardora formula "y>0.18+0.03*sin(x*5)+0.02*sin(x*13)"
+PINTA roca poligono 0 62 10 58 18 66 26 78 34 100 0 100 sobre=todo
+PINTA madera arbol 8 26 y=58
+CADA rnd(2,4) HAZ EXCITA rnd(30,100) rnd(66,95) 2
+CUANDO toque HAZ EXCITA tx ty 5
+CRIATURA luciernaga 5
+DI "Hay noches en que el mar se enciende al tocarlo."

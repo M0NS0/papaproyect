@@ -1,0 +1,10 @@
+UNIVERSO "Caravana"
+CIELO #2a1a4a #c0506a #ffb060 estrellas=20
+LUZ 66
+ELEMENTO piramide solido blando c=#6a3a4e,#7a4656
+PINTA piramide poligono 58 90 75 38 92 90
+PINTA piramide poligono 80 90 91 54 102 90
+PINTA arena terreno 76 18
+CRIATURA camello 6 anda forma="......##|..##..#.|.######.|.######.|.#.#.#.#" c=#4a2414,#3a1c10 vel=5 caos=0 junta=100 grupo=20 tam=2.2
+CRIATURA buitre 3 vuela forma=pajaro c=#2a1420 vel=8 tam=1.6
+CADA 16 HAZ VIENTO 50 -8 ; TRAS 3 HAZ VIENTO no

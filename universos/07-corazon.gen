@@ -1,0 +1,10 @@
+UNIVERSO "Un corazón"
+CIELO #1a0410 #2a0818 #12030a
+LUZ 95
+GRAVEDAD cero
+ELEMENTO musculo solido c=#fff0e8,#ff5a6a,#c01838,#8a1030 pulso=11 luz=1
+PINTA musculo formula "(x*1.1)^2+(-y*1.1+0.16-0.62*sqrt(abs(x)))^2<0.72"
+CADA 1.5 HAZ EXCITA 50 32 5
+CADA 24 HAZ PINTA musculo formula "(x*1.1)^2+(-y*1.1+0.16-0.62*sqrt(abs(x)))^2<0.72" ; DESTELLO #ffffff ; EXCITA 50 50 70
+DEDO borra 4
+DI "La chispa corre de célula en célula. Hazle una herida y verás."

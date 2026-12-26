@@ -318,6 +318,51 @@ static std::vector<Caso> FISICA = {
        VER(bajo == 0, N(bajo));
        VER(d.mediaEn("moho", false) < 70);
      }},
+    {"caben fórmulas largas", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nCRIATURA iris 5 libre\nFIGURA iris \"0.26+0.07*sin(12*atan2(y-(ty-50)/120,x-(tx-50)/80)+t)-hypot(x-(tx-50)/80-0.04*sin(floor(t/3)*2.4),y-(ty-50)/120)\"");
+       w.di("PINTA oro formula \"x+2+2+2+2+2+2+2+2+2+2+2+2+2+2+2+2>32\"").pasa(2);
+       VER(w.errores.empty(), w.errores.empty() ? "" : w.errores[0]);
+       VER(w.cuenta("oro") > 160 * 120 * 4 / 10 && w.cuenta("oro") < 160 * 120 * 6 / 10, N(w.cuenta("oro")));
+     }},
+    {"una pareja puede tener varios desenlaces", [] {
+       const char* base = "UNIVERSO \"a\"\nELEMENTO moho solido c=#00ff00\nELEMENTO pared solido c=#ffffff\nELEMENTO uno solido c=#ff0000\nELEMENTO dos solido c=#0000ff\nPINTA pared todo\nPINTA moho puntos 4000 sobre=pared";
+       Mundo w;  // sin «tambien», la última sustituye a la anterior
+       w.di(base).di("REACCION moho+pared=uno+pared 50\nREACCION moho+pared=dos+pared 50").pasa(4);
+       VER(w.cuenta("uno") == 0 && w.cuenta("dos") > 1500, N(w.cuenta("uno")) + N(w.cuenta("dos")));
+       Mundo z;  // con «tambien» salen las dos, tantas como diga su probabilidad
+       z.di(base).di("REACCION moho+pared=uno+pared 30\nREACCION moho+pared=dos+pared 10 tambien").pasa(8);
+       const float parte = z.cuenta("uno") / (float)mayor(z.cuenta("dos"), 1);
+       VER(parte > 2.3f && parte < 3.9f, N(z.cuenta("uno")) + N(z.cuenta("dos")));
+       Mundo r;  // repetirla no la suma otra vez: la retoca. Y con 0 se quita
+       r.di(base).di("REACCION moho+pared=uno+pared 30\nREACCION moho+pared=dos+pared 90 tambien\nREACCION moho+pared=dos+pared 0 tambien");
+       for (int k = 0; k < 40; k++) r.di("REACCION moho+pared=dos+pared 0 tambien");
+       r.pasa(6);
+       VER(r.cuenta("dos") < 40 && r.cuenta("uno") > 1500, N(r.cuenta("uno")) + N(r.cuenta("dos")));
+       Mundo t;  // un tallo que crece por la punta y acaba en flor
+       t.di("UNIVERSO \"a\"\nELEMENTO tallo solido c=#00ff00\nELEMENTO flor solido c=#ff0000\nPINTA piedra rect 0 90 100 100\nPINTA tallo puntos 12 0 89 100 89")
+           .di("REACCION tallo+vacio=tallo+tallo 40 max=1 dir=arriba\nREACCION tallo+vacio=tallo+flor 2 max=1 dir=arriba tambien").pasa(25);
+       VER(t.cuenta("tallo") > 60 && t.cuenta("flor") >= 6, N(t.cuenta("tallo")) + N(t.cuenta("flor")));
+       Mundo l;  // si no caben más, lo dice, y el universo siguiente empieza de cero
+       l.di(base);
+       for (int k = 0; k < 7; k++) l.di(("ELEMENTO e" + std::to_string(k) + " solido c=#123456").c_str());
+       for (int k = 0; k < 7; k++) l.di(("REACCION moho+pared=e" + std::to_string(k) + "+pared 5 tambien").c_str());
+       VER(l.errores.empty(), l.errores.empty() ? "" : l.errores[0]);
+       for (int k = 0; k < 7; k++) l.di(("REACCION uno+dos=e" + std::to_string(k) + "+dos 5 tambien").c_str());
+       VER(!l.errores.empty() && l.errores[0].find("demasiadas reacciones") != std::string::npos, N(l.errores.size()));
+       l.errores.clear();
+       l.di(base).pasa(1);
+       for (int k = 0; k < 7; k++) l.di(("ELEMENTO e" + std::to_string(k) + " solido c=#123456").c_str());
+       for (int k = 0; k < 7; k++) l.di(("REACCION moho+pared=e" + std::to_string(k) + "+pared 5 tambien").c_str());
+       VER(l.errores.empty(), l.errores.empty() ? "" : l.errores[0]);
+     }},
+    {"un comodín repetido es un retoque", [] {
+       Mundo w;
+       w.di("UNIVERSO \"a\"\nELEMENTO peste solido c=#00ff00\nPINTA piedra todo\nPINTA peste puntos 60 sobre=piedra\nREACCION peste+solido=peste+peste 0.02").pasa(4);
+       const int antes = w.cuenta("peste");
+       w.di("REACCION peste+solido=peste+peste 60").pasa(4);
+       VER(w.cuenta("peste") > antes * 5, N(antes) + N(w.cuenta("peste")));
+     }},
     {"comodines: el ácido disuelve sólidos", [] {
        Mundo w;
        w.di("UNIVERSO \"a\"\nELEMENTO baba liquido c=#00ff00\nREACCION baba+solido=baba+vacio 20\nPINTA piedra rect 0 80 100 100\nPINTA baba rect 0 60 100 78");
@@ -838,7 +883,7 @@ static int bombardeo(u32 semilla, double segundos, int c, char** v) {
       "arena", "madera", "neurona", "nuevo", "vacio", "pez", "pajaro", "oveja", "bicho", "tiburon", "solido", "polvo", "liquido", "gas", "todo", "rect", "circulo", "anillo", "poligono", "terreno",
       "techo", "manchas", "puntos", "texto", "formula", "brotes", "arbol", "\"HOLA\"", "\"¿qué? {agua} {reloj}\"", "\"sin(x*9+t)\"", "\"r-0.5\"", "\"..#|###\"", "\"", "50", "-20", "1e9", "99999999",
       "0", "0.5", "x=50", "y=1/0", "r=30", "c=#ff00aa,#123", "c=azul", "vida=2>humo", "vida=0.01>agua", "luz=9", "pulso=8", "d=0", "d=100", "cae=8", "fluye=12", "calor=10>vapor", "frio=50>hielo",
-      "temp=4000", "temp=-270", "deja=lava", "come=todo", "caza=pez", "muere=fuego", "en=agua", "forma=nave", "tam=8", "tam=0.2", "hambre=1", "cria=1", "vida=1", "max=1", "dir=arriba", "ritmo=4000",
+      "temp=4000", "temp=-270", "deja=lava", "come=todo", "caza=pez", "muere=fuego", "en=agua", "forma=nave", "tam=8", "tam=0.2", "hambre=1", "cria=1", "vida=1", "max=1", "dir=arriba", "tambien", "ritmo=4000",
       "abre=400", "vx=400", "vy=-400", "ancho=200", "dura=1", "sobre=todo", "sobre=agua", "densidad=3", "abierto", "envuelve", "xy", "centro", "fuera", "cero", "arriba", "33", "agua+fuego=vapor+humo",
       "lava+todo=lava+lava", "nuevo+vacio=nuevo+nuevo", "fuego+solido=fuego+fuego", "100", "rnd(100)", "50+40*sin(t)", "i*7", "t>1", "agua<50", "m=madera", "t=lava", "\"mm|tt\"", "reglas", "criaturas",
       "nace", "borra", "explota", ";", ">", "=", "+", "->", "(", ")", "{", "}", "#", "//", "ñ", "«", "»", "\t", "0x10", "%", "..", ",", ":"};

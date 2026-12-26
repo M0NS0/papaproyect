@@ -1,0 +1,25 @@
+UNIVERSO "En el principio"
+CIELO #000000 #000000 #000000
+LUZ 30
+GRAVEDAD cero
+BORDE envuelve
+ELEMENTO luzpura solido c=#ffffff,#ffd27a,#d0408a,#241046 vida=1.6 luz=3
+CRIATURA quark 0 libre punto c=#ffffff vel=40 inercia=97 caos=3 ve=11 grupo=-100 deja=luzpura luz=2 tam=2
+DI "Al principio no había nada."
+PAUSA 4
+CALLA
+PAUSA 1
+DESTELLO #ffffff
+NACE quark 340 50 50 3
+PAUSA 4
+DI "Luego hubo demasiado de todo."
+PAUSA 6
+ATRAE quark quark 90
+DI "Y después, todo empezó a echarse de menos."
+PAUSA 9
+CIELO #02020a #060414 #02020a estrellas=60
+ELEMENTO luzpura solido c=#eaf2ff,#7f9fff,#6a3fc0,#140a2a vida=3
+ATRAE quark quark -30
+FIGURA quark "min(cos(2*a-5*log(r+0.04)+t*0.5)-0.1,(1-r)*6)"
+PAUSA 6
+DI "Trece mil millones de años más tarde, alguien lo está mirando."

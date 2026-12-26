@@ -1,0 +1,16 @@
+UNIVERSO "Lámpara de lava"
+CIELO #1a0a12 #2a0f1c #1a0a12
+LUZ 45
+GRAVEDAD cero
+ELEMENTO cristalera solido c=#3b2a44,#5c4468
+ELEMENTO licor liquido d=50 c=#5a1440,#6a1a4c
+ELEMENTO cera solido blando c=#ffb040,#f0702a,#b8321e,#6a1838 vida=0.8>licor luz=2
+PINTA licor rect 26 4 74 96
+PINTA cristalera rect 23 0 26 100
+PINTA cristalera rect 74 0 77 100
+PINTA cristalera rect 23 96 77 100
+PINTA cristalera rect 23 0 77 4
+CRIATURA burbujon 13 nada bola en=licor,cera c=#ffd870,#ff6a1a vel=5 inercia=97 tam=8 grupo=25 ve=20 deja=cera luz=1
+CRIATURA gota 26 nada bola en=licor,cera c=#ffd870,#ff6a1a vel=7 inercia=97 tam=4 grupo=25 ve=16 deja=cera
+FUERZA "-x*y*3+0.6*sin(t*0.3+y*3)" "2.2-5.5*(abs(x+0.12*sin(t*0.2))<0.24)"
+DEDO mueve

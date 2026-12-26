@@ -84,17 +84,21 @@ struct Reac {
   u8 max;    // solo si el segundo toca a lo sumo `max` del primero (0 = da igual)
   u8 dir;    // máscara de direcciones relativas a "abajo" (0 = todas)
 };
+// Si una pareja tiene varias reacciones, `prob` es la suma y los 4 bits altos de `max`
+// dicen dónde empieza su lista en `otras`; allí, cuál es la siguiente (0 = no hay más).
+constexpr int MAX_OTRAS = 15;
 
 // Reacción con todo un tipo de materia: "acido+solido=vacio+vacio".
 struct Comodin {
   u8 a, tipo, c, d, max, dir;
   u16 prob;
+  bool suma;
 };
 constexpr int MAX_COMODIN = 6;
 
 struct Especie {
   char nombre[14];
-  bool usada, social;
+  bool usada, social, bola;    // bola: se pinta redonda, no a casillas
   ModoCriatura modo;
   u8 col[2][3];
   float vel, frena, caos, ve, junta, gira, peso;
@@ -275,7 +279,7 @@ class Motor {
 
   // ---- leyes
   Elem elem[MAX_ELEM];
-  Reac reac[MAX_ELEM][MAX_ELEM];
+  Reac reac[MAX_ELEM][MAX_ELEM], otras[MAX_OTRAS];
   Comodin comodin[MAX_COMODIN];
   int nComodin = 0;
   Especie esp[MAX_ESP];
@@ -458,7 +462,10 @@ class Motor {
   int resuelve(int cod);
   void completaElem(int id);
   void aplicaComodines(int id);
-  void ponReaccion(int a, int b, int c, int d, int prob, int max, int dir);
+  void olvidaComodin(const Comodin& c);
+  bool ponReaccion(int a, int b, int c, int d, int prob, int max, int dir, bool suma);
+  bool sumaReaccion(Reac& r, const Reac& n);
+  void borraReaccion(Reac& r);
   void borraElem(int id);
   void refrescaMascaras();
   int aseguraEsp(const char* s, int n);

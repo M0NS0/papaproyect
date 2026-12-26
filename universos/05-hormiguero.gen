@@ -1,0 +1,13 @@
+UNIVERSO "Hormiguero"
+CIELO #8ec5e8 #bfe0f0 #f0e6c8
+LUZ 95
+ELEMENTO suelo solido c=#7a5232,#8a6040,#6a4528
+ELEMENTO tunel solido blando c=#1a0f08,#24150b,#3a2413,#5a3a22 vida=8>suelo
+PINTA suelo terreno 22 7
+PINTA piedra manchas 7 5 0 45 100 95 sobre=suelo
+PINTA hierba brotes 5 sobre=suelo
+PINTA madera arbol 86 22
+PINTA tunel elipse 50 60 9 5 sobre=suelo
+PINTA tunel linea 50 20 50 60 2 sobre=suelo
+CRIATURA obrera 60 nada forma=hormiga c=#ffcf80,#ffe8b0 en=tunel come=suelo busca=tunel vel=13 caos=12 ve=14 tam=0.9
+CRIATURA mariposa 3

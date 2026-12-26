@@ -20,7 +20,10 @@ lanza() { "$D/pruebas" "$@" > "$D/salida-$1-$2.txt" 2>&1 || echo "$1 $2" >> "$D/
 rm -f "$D"/salida-*.txt "$D/fallos.txt"
 for p in 0 1 2 3; do lanza todo $p 4 & done
 wait
-U=(universos/*.gen)
+# Los ejemplos de la guía se prueban igual que los universos: la IA los toma por modelo.
+rm -rf "$D/guia"; mkdir -p "$D/guia"
+awk -v d="$D/guia" '/^```genesis/{f = sprintf("%s/ejemplo%d.gen", d, ++n); next} /^```/{f = ""} f{print > f}' docs/GENESIS.md
+U=(universos/*.gen "$D"/guia/*.gen)
 for p in 0 1 2 3; do
   M=()
   for ((k = p; k < ${#U[@]}; k += 4)); do M+=("${U[k]}"); done

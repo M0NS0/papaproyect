@@ -395,6 +395,27 @@ void Motor::pintaCriaturas(int y0, int filas, u16* d, bool inv, bool vuelta) {
       tono[3][k] = 12;
     }
 
+    if (e.bola) {  // redonda y con volumen: el primer color le da de cara y el segundo es su sombra
+      const float R = mayor(e.radio, 0.8f), q = 128.0f / R, cx = p.x - sacudeX, cy = p.y;
+      const int ia = mayor((int)suelo(cx - R), 0), ib = menor((int)suelo(cx + R), w - 1);
+      const int ja = mayor((int)suelo(cy - R), ya), jb = menor((int)suelo(cy + R), yb - 1);
+      if (e.col[0][0] == e.col[1][0] && e.col[0][1] == e.col[1][1] && e.col[0][2] == e.col[1][2])
+        for (int k = 0; k < 3; k++) tono[1][k] = tono[0][k] / 2;
+      for (int j = ja; j <= jb; j++) {
+        const float dy = j + 0.5f - cy;
+        u16* fila = d + (vuelta ? h - 1 - j - y0 : j - y0) * w;
+        for (int i = ia; i <= ib; i++) {
+          const float dx = i + 0.5f - cx;
+          const int k = (int)((R * R - dx * dx - dy * dy) * q) + 128;
+          if (k <= 6) continue;
+          const int s = entre((int)((dx * 0.4f + dy) * q) + 128, 0, 256);
+          mezcla(fila[i], inv, tono[0][0] + ((tono[1][0] - tono[0][0]) * s >> 8), tono[0][1] + ((tono[1][1] - tono[0][1]) * s >> 8),
+                 tono[0][2] + ((tono[1][2] - tono[0][2]) * s >> 8), menor(k, 256));
+        }
+      }
+      continue;
+    }
+
     // Ejes del cuerpo: hacia delante (ax, ay) y hacia el vientre (lx, ly).
     float px = p.x, py = p.y, ax = 1, ay = 0, lx = 0, ly = 1;
     const float ph = p.fase * (1.0f / 256.0f), esc = e.escala;

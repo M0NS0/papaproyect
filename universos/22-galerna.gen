@@ -1,0 +1,14 @@
+UNIVERSO "Galerna"
+CIELO #0a0e18 #1a2434 #33445a
+LUZ 52
+ELEMENTO rayo solido c=#ffffff,#d8e8ff vida=0.15 luz=10
+ELEMENTO lluvia liquido d=40 cae=7 c=#a8c4ff,#7090d0 vida=1.2
+ELEMENTO luzfaro solido c=#fff6c0,#ffd860 luz=9
+ELEMENTO agua fluye=12
+PINTA agua rect 0 56 100 100
+PINTA roca poligono 76 100 82 58 88 52 95 52 100 60 100 100 sobre=todo
+DIBUJA 91 43 9 m=ladrillo b=marmol l=luzfaro ".lll.|.bbb.|.mmm.|.bbb.|.mmm.|bbbbb|mmmmm"
+CRIATURA barco 1 anda forma="...#...|...##..|...###.|#######|.#####." c=#f0e0c0,#6a4028 tam=3 vel=5 caos=0
+EMISOR lluvia 50 0 ritmo=300 ancho=100 vx=-60 vy=90
+CADA 0.1 HAZ GRAVEDAD 90+26*sin(t*0.9)
+CADA rnd(4,8) HAZ DESTELLO #cfe0ff ; PINTA rayo linea 40+30*sin(floor(t)) 0 44+30*sin(floor(t)) 20 1 ; PINTA rayo linea 44+30*sin(floor(t)) 20 38+30*sin(floor(t)) 38 1 ; PINTA rayo linea 38+30*sin(floor(t)) 38 42+30*sin(floor(t)) 58 1

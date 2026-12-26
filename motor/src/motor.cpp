@@ -366,19 +366,29 @@ bool Motor::alBorde(int i, int j, u8 c) {
 
 // Aplica la ley (elemento, vecino) si toca. i es el átomo, j su vecino en la dirección k.
 bool Motor::reacciona(int i, u8 id, int j, u8 v, int k) {
-  const Reac& R = reac[id][v >> 4];
-  if (R.dir) {
-    int rel = (k - ((bAng + 16) >> 5) + 8) & 7;  // 0 = abajo, 4 = arriba
-    if (!(R.dir >> rel & 1)) return false;
+  const Reac* R = &reac[id][v >> 4];
+  if (R->max > 15) {  // la pareja tiene varias: se echa a suertes, según la probabilidad de cada una
+    u32 suma = 0;
+    for (int q = R->max >> 4; q; q = otras[q - 1].max >> 4) suma += otras[q - 1].prob;
+    u32 pica = (u32)((u64)azar.sig() * suma >> 32);
+    for (int q = R->max >> 4; q; q = otras[q - 1].max >> 4) {
+      R = &otras[q - 1];
+      if (pica < R->prob) break;
+      pica -= R->prob;
+    }
   }
-  if (R.max) {
+  if (R->dir) {
+    int rel = (k - ((bAng + 16) >> 5) + 8) & 7;  // 0 = abajo, 4 = arriba
+    if (!(R->dir >> rel & 1)) return false;
+  }
+  if (R->max & 15) {
     int n = 0;
     for (int q = 0; q < 8; q++) n += (g[j + desp[q]] >> 4) == id;
-    if (n > R.max) return false;
+    if (n > (R->max & 15)) return false;
   }
-  if (R.a != id) g[i] = nace(R.a);
-  if (R.b != (v >> 4)) {
-    u8 nuevo = nace(R.b);
+  if (R->a != id) g[i] = nace(R->a);
+  if (R->b != (v >> 4)) {
+    u8 nuevo = nace(R->b);
     if (nuevo && elem[nuevo >> 4].pulso) nuevo |= 15;  // lo recién encendido nace excitado
     g[j] = nuevo;
   }

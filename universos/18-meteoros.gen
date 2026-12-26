@@ -1,0 +1,16 @@
+UNIVERSO "Defiende la ciudad"
+CIELO #0a0f24 #1c1f42 #5a3550 estrellas=80
+LUZ 62
+PINTA tierra terreno 90 5 30
+ELEMENTO muro solido c=#5b6573,#8b97a4
+ELEMENTO ventana solido c=#ffd76a luz=4
+ELEMENTO meteoro polvo d=90 cae=3 c=#fff6c0,#ffa030,#ff5a10 luz=7 vida=5>humo
+REPITE 9 HAZ PINTA muro rect 6+i*10 rnd(68,80) 13+i*10 92
+PINTA ventana puntos 70 0 70 100 90 sobre=muro
+REACCION meteoro+muro=fuego+fuego 60
+REACCION meteoro+ventana=fuego+fuego 60
+REACCION fuego+muro=fuego+humo 3
+DEDO explota 10
+CADA max(0.5,2.6-t/35) HAZ EMISOR meteoro rnd(5,95) 0 ritmo=500 vx=rnd(-25,25) vy=40 dura=0.25
+CUANDO muro<2.5 y t>5 HAZ DI "La ciudad ha caído. Aguantaste {t} segundos." ; QUITA reglas
+DI "Toca los meteoros antes de que lleguen."

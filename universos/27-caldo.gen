@@ -1,0 +1,17 @@
+UNIVERSO "Caldo primordial"
+CIELO #04050a #070912 #0b0d1a
+LUZ 25
+BORDE envuelve
+ELEMENTO brasaroja solido c=#ff5a4f,#7a1f2a,#1a0810 vida=1.5 luz=2
+ELEMENTO brasaverde solido c=#6ee56a,#1f6a3a,#08180f vida=1.5 luz=2
+ELEMENTO brasazul solido c=#5aa8ff,#1f3f8a,#080f20 vida=1.5 luz=2
+CRIATURA rojo 100 libre punto c=#ffd0c8 tam=2 vel=17 inercia=80 ve=16 luz=2 grupo=35 deja=brasaroja
+CRIATURA verde 100 libre punto c=#dcffd8 tam=2 vel=17 inercia=80 ve=16 luz=2 grupo=-20 deja=brasaverde
+CRIATURA azul 80 libre punto c=#d8e8ff tam=2 vel=17 inercia=80 ve=16 luz=2 grupo=15 deja=brasazul
+ATRAE rojo verde 60
+ATRAE verde rojo -35
+ATRAE verde azul 55
+ATRAE azul rojo 45
+ATRAE rojo azul -30
+CADA 45 HAZ ATRAE rojo verde rnd(-80,80) ; ATRAE verde azul rnd(-80,80) ; ATRAE azul rojo rnd(-80,80) ; DI "Cambian de amores."
+DEDO empuja

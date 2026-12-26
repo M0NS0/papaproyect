@@ -1,0 +1,19 @@
+UNIVERSO "Neón bajo la lluvia"
+CIELO #0a0618 #1e0e38 #4a1c58
+LUZ 40
+ESPEJO y
+BORDE abierto
+ELEMENTO agua liquido vida=0.8 c=#8fb0ff,#5a7fd0 luz=1
+ELEMENTO torre solido c=#0e0c1e,#17122a,#201838
+ELEMENTO ventana solido c=#ffcf7a,#ffb04a luz=2
+ELEMENTO rosa solido c=#ff4fd8,#ff9af0 luz=7 brilla=3
+ELEMENTO cian solido c=#3ff0ff,#b0ffff luz=7 brilla=2
+REPITE 11 HAZ PINTA torre rect i*9.4 rnd(4,30) i*9.4+rnd(6,9.2) 50
+PINTA torre rect 14 16 40 50
+PINTA torre rect 58 22 88 50
+REPITE 110 HAZ PINTA ventana circulo rnd(100) rnd(8,48) 0.6 sobre=torre
+PINTA rosa texto "HOTEL" 27 27 10 sobre=todo
+PINTA cian texto "RAMEN" 73 34 10 sobre=todo
+PINTA rosa linea 50 6 50 40 1 sobre=todo
+EMISOR agua 50 0 ritmo=700 ancho=110 vy=90 vx=12
+CADA rnd(5,11) HAZ DESTELLO #8a5fd0

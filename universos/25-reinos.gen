@@ -1,0 +1,17 @@
+UNIVERSO "Piedra, papel, tijera"
+CIELO #101018 #ffffff #101018
+LUZ 100
+GRAVEDAD cero
+ELEMENTO puño solido c=#ff3d5a,#ff5a4a,#e02a4a
+ELEMENTO papel solido c=#ffd23f,#ffdf6a,#f7b52a
+ELEMENTO tijera solido c=#2ad1c9,#22b4d0,#46dcd0
+PINTA puño todo
+PINTA papel formula "ruido(x*4,y*4)>0.5" sobre=todo
+PINTA tijera formula "ruido(x*4+9,y*4+5)>0.56" sobre=todo
+REACCION puño+tijera=puño+puño 20
+REACCION tijera+papel=tijera+tijera 20
+REACCION papel+puño=papel+papel 20
+CADA 5 HAZ PINTA tijera disco rnd(100) rnd(100) rnd(16,34) sobre=todo
+CADA 7 HAZ PINTA papel disco rnd(100) rnd(100) rnd(16,34) sobre=todo
+CADA 6 HAZ PINTA puño disco rnd(100) rnd(100) rnd(16,34) sobre=todo
+DEDO tijera 6

@@ -10,7 +10,7 @@ Un universo se escribe con órdenes, una por línea. Cada línea se cumple en cu
 
 - `UNIVERSO "nombre"` borra todo y empieza otro. Para retocar el actual, no se pone.
 - `CIELO #arriba #medio #abajo estrellas=0..120` color del vacío. Se funde poco a poco: sirve para amanecer o anochecer.
-- `LUZ 0..100` luz del día. Con poca luz, lo que brilla (lava, fuego, luciérnagas) ilumina lo que tiene alrededor.
+- `LUZ 0..100` luz del día. Con poca luz, lo que brilla (lava, fuego, luciérnagas) ilumina lo que tiene alrededor. Entra por arriba y se apaga dentro de la materia; con `GRAVEDAD cero` llega igual a todo: úsala si la escena se ve desde arriba o es abstracta.
 - `TEMPERATURA 20` la del aire. Bajo 0 el agua se hiela y sobre 100 hierve.
 - `GRAVEDAD abajo|arriba|izquierda|derecha|cero|45 [fuerza=0..3]`. `GRAVEDAD centro` hace un planeta: todo cae hacia el medio (`x= y=` lo mueven). `fuera` hace lo contrario.
 - `BORDE cerrado|abierto|envuelve` paredes, vacío (lo que sale desaparece) o mundo sin fin.
@@ -42,7 +42,8 @@ El agua apaga el fuego, la lava la evapora y se vuelve piedra, el fuego se propa
 `REACCION a+b=c+d prob` cuando `a` toca a `b`, `a` pasa a ser `c` y `b` pasa a ser `d`. `prob` 100 es casi inmediato, 10 tarda un segundo, 1 unos doce.
 
 - Valen `vacio` y los comodines `todo solido polvo liquido gas`. Un comodín en el resultado significa que ese no cambia: `REACCION acido+solido=vacio+vacio 3`.
-- `max=n` solo si `a` tiene como mucho n vecinos iguales (hace ramas en vez de manchas). `dir=arriba|abajo|lados` hacia dónde mira `a`.
+- `max=n` solo si `b` toca como mucho n átomos de `a`: con `max=1` crecen ramas en vez de manchas. `dir=arriba|abajo|lados|vertical` hacia dónde mira `a`.
+- Cada pareja tiene una reacción: la última que escribas sustituye a la anterior, y con `prob` 0 se quita. Con `tambien` se suma a la que hubiera, y unas veces sale una y otras veces otra.
 
 ```genesis
 UNIVERSO "Fiebre azul"
@@ -63,12 +64,12 @@ Ya existen: pez tiburon medusa pajaro murcielago mariposa abeja luciernaga hormi
 
 - `CRIATURA pez 12` pone doce donde puedan vivir. `NACE pez 3 x y radio` pone tres ahí.
 - `CRIATURA nombre cuántas modo claves` inventa una especie. Modo: `vuela`, `nada` (solo en agua), `anda` (por las superficies) o `libre`.
-- `forma=pez` (cualquier nombre de la lista, o punto bola rombo flecha) o un dibujo mirando a la derecha: `forma="..#..|#####|..#.."`; `#` primer color, `+` segundo, `*` blanco, `@` oscuro, `.` nada. Hasta 26 casillas pintadas.
+- `forma=pez` (cualquier nombre de la lista, o punto rombo flecha, o bola, que es redonda y con volumen) o un dibujo mirando a la derecha: `forma="..#..|#####|..#.."`; `#` primer color, `+` segundo, `*` blanco, `@` oscuro, `.` nada. Hasta 26 casillas pintadas.
 - `c=#a,#b vel=12 inercia=0..100 caos=0..100 ve=14` (alcance de la vista) `junta=0..100` (se alinean) `grupo=-100..100` (se atraen entre sí o se repelen) `gira=` `peso=` (caen, o flotan si es negativo) `tam=0.2..8` `luz=0..10`.
 - `en=agua,alga` por dónde se mueve además del aire. `come=x` lo borra al tocarlo. `deja=x` va soltando esa materia. `muere=x` le mata. `busca=x` y `evita=x`: una materia, `luz` o `calor`.
 - `caza=otra` la persigue y se la come. `cria=n` nace otra cada n comidas. `hambre=s` muere tras s segundos sin comer. `vida=s`.
 - `ATRAE a b -100..100` cuánto atrae b a las a. No es recíproco: con varias especies y números al azar aparecen seres hechos de partículas.
-- `FIGURA criatura "fórmula"` las coloca donde la fórmula vale más de 0. `FIGURA criatura texto "HOLA" x y alto` las hace formar letras. `FIGURA criatura no` las suelta.
+- `FIGURA criatura "fórmula"` las lleva al borde de donde la fórmula vale más de 0 y lo recorren. Si se escapan por las esquinas, ciérrala: `"min(…,(1-r)*6)"`. `FIGURA criatura texto "HOLA" x y alto` las hace formar letras. `FIGURA criatura no` las suelta.
 
 ```genesis
 UNIVERSO "Caldo primordial"
@@ -132,23 +133,47 @@ Los reflejos viven en el chip y hacen que el universo siga solo. Lo que va detr�
 
 ## Más ejemplos
 
-Una lámpara de lava, con dos ceras inventadas que suben al calentarse y bajan al enfriarse:
+Algo que crece: el tallo avanza por la punta, a veces se tuerce y a veces echa flor.
 
 ```genesis
-UNIVERSO "Lámpara de lava"
-CIELO #1a0a12 #2a0f1c
-LUZ 45
-ELEMENTO cristalera solido c=#3b2a44,#5c4468
-ELEMENTO licor liquido d=50 fluye=8 c=#5a1440,#8a2460
-ELEMENTO cera liquido d=62 fluye=2 espesa=40 c=#ff7a2a,#ffb24a luz=4 calor=62>calida
-ELEMENTO calida liquido d=36 fluye=2 espesa=40 c=#ffb84a,#fff0a0 luz=6 frio=38>cera
-ELEMENTO placa solido c=#ff5a2a luz=5 temp=150
-PINTA cristalera rect 34 4 66 100
-PINTA licor rect 37 8 63 94
-PINTA placa rect 37 94 63 97
-PINTA cera rect 38 76 62 93 sobre=licor
-DEDO calida 4
-DI "Paciencia: necesita calentarse."
+UNIVERSO "Jardín"
+CIELO #6fb8e8 #b0dcf0 #f8ecd0
+PINTA tierra terreno 86 8
+ELEMENTO tallo solido blando c=#3f9f4a,#57b85a,#2f8a3e
+ELEMENTO boton solido blando c=#ffe27a,#ffc93a
+ELEMENTO petalo solido blando c=#ff5f8f,#ff9ac0
+PINTA tallo brotes 1 densidad=9 sobre=tierra
+REACCION tallo+vacio=tallo+tallo 40 max=1 dir=vertical
+REACCION tallo+vacio=tallo+tallo 5 max=1 dir=arriba tambien
+REACCION tallo+vacio=tallo+boton 3 max=1 dir=arriba tambien
+REACCION boton+vacio=boton+petalo 12 max=1
+CRIATURA abeja 6 busca=boton
+```
+
+Un hormiguero visto en corte. Quien nada en una materia y come otra excava, y si el hueco se cierra solo, las obreras lo mantienen abierto al pasar:
+
+```genesis
+UNIVERSO "Hormiguero"
+CIELO #8ec5e8 #bfe0f0 #f0e6c8
+ELEMENTO suelo solido c=#7a5232,#8a6040,#6a4528
+ELEMENTO tunel solido blando c=#1a0f08,#24150b,#3a2413,#5a3a22 vida=8>suelo
+PINTA suelo terreno 22 7
+PINTA tunel elipse 50 60 9 5 sobre=suelo
+CRIATURA obrera 60 nada forma=hormiga c=#ffcf80,#ffe8b0 en=tunel come=suelo busca=tunel vel=13 caos=12
+```
+
+Seres que dejan estela y siguen una curva. Con `tx` y `ty` la figura persigue al dedo:
+
+```genesis
+UNIVERSO "Alguien mira"
+CIELO #0a0a14 #14101e #0a0a14
+GRAVEDAD cero
+ELEMENTO fibra solido c=#f4ffe0,#7ff0a0,#1f8f7a,#0a2a2c vida=2.6 luz=2
+CRIATURA iris 210 libre punto c=#e8ffd8 vel=22 inercia=80 deja=fibra
+CRIATURA parpado 110 libre punto c=#ffffff vel=34 inercia=85 deja=fibra
+FIGURA iris "0.3-hypot(x-(tx-50)/80,y-(ty-50)/120)"
+FIGURA parpado "0.56*(1-(x/0.97)^2)-abs(y)"
+DEDO nada
 ```
 
 Un juego con reglas propias:
@@ -156,16 +181,14 @@ Un juego con reglas propias:
 ```genesis
 UNIVERSO "Defiende la ciudad"
 CIELO #0a0f24 #1c1f42 #5a3550 estrellas=80
-LUZ 55
-PINTA tierra terreno 90 5 30
-ELEMENTO muro solido c=#4b5563,#7b8794
-ELEMENTO ventana solido c=#ffd76a luz=4
-REPITE 9 HAZ PINTA muro rect 6+i*10 rnd(70,82) 13+i*10 92
-PINTA ventana puntos 60 0 72 100 90 sobre=muro
-REACCION lava+muro=fuego+fuego 30
-REACCION lava+ventana=fuego+fuego 30
-DEDO explota 9
-CADA 2.5 HAZ EMISOR lava rnd(5,95) 0 ritmo=260 vx=rnd(-25,25) vy=45 dura=0.25
-CUANDO muro<3 y t>5 HAZ DI "La ciudad ha caído. Aguantaste {t} segundos." ; QUITA reglas
+LUZ 62
+PINTA tierra terreno 90 5
+ELEMENTO muro solido c=#5b6573,#8b97a4
+ELEMENTO meteoro polvo d=90 c=#fff6c0,#ffa030,#ff5a10 luz=7 vida=5>humo
+REPITE 9 HAZ PINTA muro rect 6+i*10 rnd(68,80) 13+i*10 92
+REACCION meteoro+muro=fuego+fuego 60
+DEDO explota 10
+CADA max(0.5,2.6-t/35) HAZ EMISOR meteoro rnd(5,95) 0 ritmo=500 vx=rnd(-25,25) vy=40 dura=0.25
+CUANDO muro<2.5 y t>5 HAZ DI "La ciudad ha caído. Aguantaste {t} segundos." ; QUITA reglas
 DI "Toca los meteoros antes de que lleguen."
 ```

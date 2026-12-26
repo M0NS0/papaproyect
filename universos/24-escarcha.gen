@@ -1,0 +1,17 @@
+UNIVERSO "Escarcha en la ventana"
+CIELO #0a1228 #1c2c58 #3a4a7a
+LUZ 75
+TEMPERATURA -8
+GRAVEDAD cero
+ELEMENTO vaho gas d=4 c=#22345e,#1c2c50
+ELEMENTO escarcha solido c=#ffffff,#d8ecff,#a8d0f0 brilla=2 calor=4>vaho
+ELEMENTO aliento gas d=5 c=#8fa8c8,#5a7298 temp=70 vida=1.2
+PINTA vaho todo densidad=26
+PINTA escarcha puntos 14 0 0 100 0
+PINTA escarcha puntos 14 0 100 100 100
+PINTA escarcha puntos 10 0 0 0 100
+PINTA escarcha puntos 10 100 0 100 100
+REACCION escarcha+vaho=escarcha+escarcha 60 max=2
+DEDO aliento 7
+CADA 90 HAZ PINTA vaho formula "r<1.2" sobre=escarcha
+DI "Échale el aliento: tu dedo es cálido."
