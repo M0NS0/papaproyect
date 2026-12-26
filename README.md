@@ -48,7 +48,7 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 npm start
 ```
 
-**Por WiFi.** La primera vez, la placa crea su propia red, «Demiurgo», y enseña la clave en la pantalla. Únete desde el móvil, dile cuál es tu WiFi (de 2,4 GHz) y ella encuentra el cerebro. Si no lo encuentra, escribe la IP del ordenador en esa misma página.
+**Por WiFi.** La primera vez, la placa crea su propia red, «Demiurgo», y enseña la clave en la pantalla. Únete desde el móvil, dile cuál es tu WiFi (de 2,4 GHz) y ella encuentra el cerebro. Si no lo encuentra, escribe la IP del ordenador en esa misma página. El día que cambies de router, volverá a ofrecerte su red.
 
 **Por cable.** `SERIE=auto npm start`. No hace falta WiFi.
 
@@ -132,8 +132,8 @@ pruebas/correr.sh          # el motor: física, memoria y textos al azar (necesi
 cd cerebro && npm test     # el cerebro y la página, con un Claude simulado
 ```
 
-La página se prueba en un navegador si está Playwright. `pruebas/placa.py` arranca el firmware en el [QEMU de Espressif](https://github.com/espressif/qemu/releases) y habla con él; su cabecera explica cómo.
+La página se prueba en un navegador si está Playwright. `pruebas/placa.py` arranca el firmware en el [QEMU de Espressif](https://github.com/espressif/qemu/releases), habla con él y lo configura como lo haría un móvil; su cabecera explica cómo.
 
 ### Qué está probado y qué no
 
-El motor, la página y el cerebro pasan sus pruebas, y el firmware arranca y conversa en el emulador. **Todavía no ha corrido en una placa de verdad.** El emulador no tiene pantalla ni WiFi, así que los colores, el táctil, la conexión y la velocidad (unos 30 fotogramas por segundo, calculados) están por comprobar. Tampoco se ha probado aún contra la API real de Claude.
+El motor, la página y el cerebro pasan sus pruebas. El firmware arranca en el emulador, y allí se configura desde su portal, encuentra el cerebro por la red, cumple lo que le dicta y se repone si se corta. **Todavía no ha corrido en una placa de verdad.** El emulador no tiene pantalla ni radio, así que los colores, el táctil, la WiFi en el aire y la velocidad (unos 30 fotogramas por segundo, calculados) están por comprobar. Tampoco se ha probado aún contra la API real de Claude.

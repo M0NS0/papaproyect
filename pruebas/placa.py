@@ -5,13 +5,16 @@
     QEMU=/ruta/a/qemu-system-xtensa python3 pruebas/placa.py [carpeta del build]
 
 Comprueba lo que no se puede probar en un PC: que cabe en la memoria del ESP32, que arranca,
-que las dos tareas conviven y que la conversación por líneas funciona. No mide velocidad (el
-emulador no es exacto) ni prueba la WiFi, que QEMU no tiene.
+que las tareas conviven, que la conversación por líneas funciona y que se puede configurar desde
+el móvil. No mide velocidad (el emulador no es exacto) ni prueba la radio: QEMU no la tiene, y en
+su lugar el firmware usa una tarjeta de red (firmware/src/red_emulada.h).
 
 QEMU falla a veces al escribir en la flash con los dos núcleos en marcha («Cache error»). Le
 pasa también a un programa vacío que solo guarde un número, así que esos arranques se repiten.
 """
-import base64, os, re, select, shutil, socket, subprocess, sys, tempfile, time
+import base64, http.client, os, re, select, shutil, socket, struct, subprocess, sys, tempfile, time
+from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlencode
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUILD = sys.argv[1] if len(sys.argv) > 1 else RAIZ + "/firmware/.pio/build/emulador"
@@ -21,18 +24,24 @@ ARRANQUE = NUCLEO + "/packages/framework-arduinoespressif32/tools/partitions/boo
 
 
 NOMBRE = "mo-1"  # lo que queda de «mío-1» al limpiarlo para la flash
+RED, CLAVE = 'Casa "Cía" & <2G>', 'c%o+n tr=a&ñ"\\1'  # lo peor que cabe en un formulario
 
 
 class FalloDelEmulador(Exception):
     pass
 
 
+def puerto_libre():
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        return s.getsockname()[1]
+
+
 class Placa:
     def __init__(self, flash):
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            puerto = s.getsockname()[1]
+        puerto, self.web, self.dns = puerto_libre(), puerto_libre(), puerto_libre()
         orden = [QEMU, "-nographic", "-machine", "esp32", "-monitor", "none",
+                 "-nic", f"user,model=open_eth,hostfwd=tcp:127.0.0.1:{self.web}-:80,hostfwd=udp:127.0.0.1:{self.dns}-:53",
                  "-drive", f"file={flash},if=mtd,format=raw", "-serial", f"tcp:127.0.0.1:{puerto},server=on,wait=on"]
         datos = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(QEMU))), "share/qemu")
         if os.path.isdir(datos):
@@ -167,7 +176,7 @@ def conversa(p):
     m = p.hasta(r"memoria libre (\d+), mayor hueco (\d+), mínimo histórico (\d+); pilas? (.+)")
     libre, minimo = int(m.group(1)), int(m.group(3))
     pilas = [int(x) for x in re.findall(r"\d+", m.group(4))]
-    assert minimo > 60000, f"queda poca memoria: {minimo}"
+    assert minimo > 45000, f"queda poca memoria: {minimo}"  # con el portal abierto; la radio gastará algo más
     assert min(pilas) > 700, f"alguna pila va justa: {pilas}"
     bien(f"memoria libre {libre}, mínimo {minimo}; margen de las pilas {pilas}")
 
@@ -198,8 +207,61 @@ def tras_apagon(p):
     bien("lo guardado sobrevive a un apagón y se puede borrar")
 
 
+def pide(p, metodo, ruta, casa="10.0.2.15", **campos):
+    c = http.client.HTTPConnection("127.0.0.1", p.web, timeout=10)
+    c.request(metodo, ruta, urlencode(campos) or None, {"Host": casa, "Content-Type": "application/x-www-form-urlencoded"})
+    r = c.getresponse()
+    return r.status, r.getheader("Location"), r.read().decode()
+
+
+def pregunta_dns(p, nombre, tipo=1):
+    q = b"\x12\x34\1\0\0\1" + bytes(6) + b"".join(bytes([len(x)]) + x.encode() for x in nombre.split(".")) + struct.pack(">BHH", 0, tipo, 1)
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.settimeout(8)
+        s.sendto(q, ("127.0.0.1", p.dns))
+        return s.recv(512)
+
+
+def portal(p):
+    """Quien estrena la placa la configura desde el móvil."""
+    if "portal" in p.hasta(r"^I (portal abierto: WiFi Demiurgo, clave \d{8}|busca la WiFi) ?", 25).group(1):
+        r = pregunta_dns(p, "connectivitycheck.gstatic.com")
+        assert r[:2] == b"\x12\x34" and r[-4:] == bytes([10, 0, 2, 15]), r
+        assert pregunta_dns(p, "captive.apple.com", 28)[6:8] == b"\0\0", "contesta mal a las preguntas IPv6"
+        for casa, ruta in (("connectivitycheck.gstatic.com", "/generate_204"), ("captive.apple.com", "/hotspot-detect.html")):
+            assert pide(p, "GET", ruta, casa)[:2] == (302, "http://10.0.2.15/"), casa
+        bien("sin WiFi abre su portal, y el móvil salta a él")
+        estado, _, pagina = pide(p, "GET", "/")
+        assert estado == 200 and pagina.endswith("</script>"), pagina[-200:]
+        assert '<option value="Casa &quot;Cía&quot; &amp; &lt;2G>">' in pagina, "las redes no salen bien escritas"
+        bien("la página llega entera, con las redes que ha visto")
+        assert "Hecho" in pide(p, "POST", "/guarda", red=RED, clave=CLAVE, cerebro="", zona="60")[2]
+        p.leidas = len(p.lineas)
+        p.hasta(r"^I busca la WiFi", 25)
+    l = p.lineas[p.leidas - 1]
+    assert l == f"I busca la WiFi «{RED}» con la clave «{CLAVE}»", l
+    p.hasta(rf"^I conectada a {re.escape(RED)} como 10\.0\.2\.15$")
+    bien("se reinicia y usa la red y la clave tal como se escribieron")
+
+
+def router(p):
+    """Se va la luz: el router tarda en volver."""
+    p.hasta(r"^I conectada a ", 25)
+    p.di("!router 0")
+    p.hasta(r"^I portal abierto")
+    p.di("!router 1")
+    p.hasta(r"^I conectada a ")
+    p.hasta(r"^I portal cerrado$")
+    try:
+        pide(p, "GET", "/")
+        raise AssertionError("el portal sigue contestando")
+    except (OSError, http.client.HTTPException):
+        pass
+    bien("si la WiFi desaparece abre el portal, y lo cierra cuando vuelve")
+
+
 def con_reintentos(que, flash):
-    for _ in range(12):
+    for _ in range(25):
         p = Placa(flash)
         try:
             return que(p)
@@ -207,15 +269,23 @@ def con_reintentos(que, flash):
             print("  (QEMU ha tropezado con la flash; otra vez)", flush=True)
         finally:
             p.cierra()
-    sys.exit("QEMU no ha conseguido arrancar en 12 intentos")
+    sys.exit("QEMU no ha conseguido arrancar en 25 intentos")
 
 
 if not QEMU:
     sys.exit("Falta el emulador: https://github.com/espressif/qemu/releases (qemu-xtensa-softmmu). Pon su ruta en QEMU.")
-flash = imagen()
-try:
-    for parte in (conversa, guarda, tras_apagon):
-        con_reintentos(parte, flash)
-    print("La placa emulada funciona.")
-finally:
-    os.remove(flash)
+
+
+def ronda(*partes):
+    flash = imagen()
+    try:
+        for parte in partes:
+            con_reintentos(parte, flash)
+    finally:
+        os.remove(flash)
+
+
+with ThreadPoolExecutor() as dos:
+    for r in [dos.submit(ronda, conversa, guarda, tras_apagon), dos.submit(ronda, portal, router)]:
+        r.result()
+print("La placa emulada funciona.")

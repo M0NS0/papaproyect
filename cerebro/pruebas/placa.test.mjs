@@ -21,7 +21,8 @@ const NUCLEO = process.env.PLATFORMIO_CORE_DIR || path.join(os.homedir(), '.plat
 // vacío: a veces tropieza con la flash («Cache error»), y se cae si le llega algo por el puerto
 // serie nada más encender. Lo primero se arregla apagándolo: el cerebro vuelve a llamar solo, como
 // cuando alguien desenchufa la placa. Lo segundo, guardando lo que llegue hasta que salude.
-async function placaEmulada(t) {
+// Si se le pide, la flash conserva lo que se guarde en ella de un arranque al siguiente.
+async function placaEmulada(t, conserva) {
   const flash = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'placa-')), 'flash.bin'), imagen = Buffer.alloc(4 << 20, 0xff);
   for (const [donde, que] of [[0x1000, BUILD + '/bootloader.bin'], [0x8000, BUILD + '/partitions.bin'],
     [0xe000, NUCLEO + '/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin'], [0x10000, BUILD + '/firmware.bin']]) fs.readFileSync(que).copy(imagen, donde);
@@ -31,8 +32,7 @@ async function placaEmulada(t) {
   const puente = net.createServer(async cerebro => {
     cerebro.on('error', () => {});
     qemu?.kill('SIGKILL');
-    fs.rmSync(flash, { force: true });
-    fs.writeFileSync(flash, imagen);  // siempre de fábrica
+    if (!conserva || !p.arranques) fs.writeFileSync(flash, imagen);  // de fábrica
     const puerto = await puertoLibre(), mio = qemu = spawn(QEMU, ['-nographic', '-machine', 'esp32', '-monitor', 'none', '-drive', `file=${flash},if=mtd,format=raw`,
       '-serial', `tcp:127.0.0.1:${puerto},server=on,wait=on`, ...(fs.existsSync(datos) ? ['-L', datos] : [])], { stdio: 'ignore' });
     p.arranques++;
@@ -64,20 +64,27 @@ const FARO = ['UNIVERSO "Faro"', 'CIELO #000010 #001030', 'LUZ 80', 'ELEMENTO ro
 const LARGO = ['UNIVERSO "Largo"', 'LUZ 70', 'PINTA agua rect 0 40 100 100',
   ...Array.from({ length: 70 }, (_, k) => `${k === 20 ? 'PAUSA 2\n' : ''}PINTA piedra circulo ${5 + (k * 37) % 90} ${8 + (k * 11) % 24} 3 sobre=vacio`), 'CRIATURA medusa 5'].join('\n');
 
-test('una petición recorre todo el camino, hasta el chip y de vuelta', { skip: QEMU ? false : 'falta QEMU', timeout: 240_000 }, async t => {
-  const placa = await placaEmulada(t);
-  const c = await enciende(t, (q, n) => n === 1 ? { texto: FARO, ritmo: 3 } : 'LUZ 60', { SERIE: placa.ruta }), ve = await c.mira();
-  t.after(() => { if (!t.passed) console.error(`--- por el cable, tras ${placa.arranques} arranques:\n${placa.oido.slice(-1500)}\n--- el cerebro:\n${c.dice().slice(-1500)}`); });
-  const signos = (que, f, plazo) => hasta(que, () => { const s = ve.findLast(m => m.que === 'signos'); return s && f(s) && s; }, plazo);
-  const cuanto = (l, n) => l.find(x => x[0] === n)?.[1] ?? 0;
+const COMO = { skip: QEMU ? false : 'falta QEMU', timeout: 240_000 }, PLAZO = +process.env.PLAZO || 120_000;
+const cuanto = (l, n) => l.find(x => x[0] === n)?.[1] ?? 0;
 
-  await hasta('que la placa arranque y elija un universo', () => ve.some(m => m.que === 'leyes' && m.leyes.length > 3), +process.env.PLAZO || 120_000);
+// El cerebro con su Claude de mentira, y la placa pidiéndole un faro: lo que tienen en común los dos caminos.
+async function pideUnFaro(t, placa, entorno) {
+  const c = await enciende(t, (q, n) => n === 1 ? { texto: FARO, ritmo: 3 } : 'LUZ 60', entorno), ve = await c.mira();
+  t.after(() => { if (!t.passed) console.error(`--- la placa, tras ${placa.arranques} arranques:\n${placa.oido.slice(-1500)}\n--- el cerebro:\n${c.dice().slice(-1500)}`); });
+  const signos = (que, f, plazo) => hasta(que, () => { const s = ve.findLast(m => m.que === 'signos'); return s && f(s) && s; }, plazo);
+  placa.alCerebro?.(c);
+  await hasta('que la placa arranque y elija un universo', () => ve.some(m => m.que === 'leyes' && m.leyes.length > 3), PLAZO);
   const { id } = ve.findLast(m => m.que === 'placa').placa;
   t.diagnostic(`arranca tras ${placa.arranques} intento(s)`);
-
   assert.equal((await c.pon('/api/placa', { id, haz: 'pide', texto: 'un faro' })).status, 200);
   const s = await signos('que el chip cumpla lo que dicta Claude', s => s.nombre === 'Faro' && cuanto(s.signos.seres, 'pez') === 9 && cuanto(s.signos.materias, 'agua') > 20, 40_000);
   t.diagnostic(`en la placa: ${JSON.stringify(s.signos.materias)} y ${JSON.stringify(s.signos.seres)}`);
+  assert.equal(c.claude.pedidos[0].messages[0].content[0].type, 'image', 'Claude no ve la pantalla');
+  return { c, ve, id, signos };
+}
+
+test('una petición recorre todo el camino, hasta el chip y de vuelta', COMO, async t => {
+  const placa = await placaEmulada(t), { c, ve, id, signos } = await pideUnFaro(t, placa, { SERIE: placa.ruta });
 
   const [q] = c.claude.pedidos, png = Buffer.from(q.messages[0].content[0].source.data, 'base64');
   const w = png.readUInt32BE(16), h = png.readUInt32BE(20), idat = png.indexOf('IDAT');
@@ -115,5 +122,36 @@ test('una petición recorre todo el camino, hasta el chip y de vuelta', { skip: 
   t.diagnostic(`el siguiente es ${m.leyes[0].t}`);
   const foto = await fetch(`${c.url}/api/foto?id=${id}`);
   assert.equal(foto.headers.get('content-type'), 'image/png');
+  assert.ok(!/Guru Meditation(?![^\n]*Cache error)|assert failed|Stack canary/.test(placa.oido));
+});
+
+test('y también sin cable, por la red', COMO, async t => {
+  // Alguien le dice por USB cuál es su WiFi y dónde está el cerebro, y ella hace lo demás. El
+  // ordenador, visto desde dentro de QEMU, es el 10.0.2.2.
+  const placa = await placaEmulada(t, true);
+  placa.alCerebro = c => {
+    const enchufa = () => {
+      const s = net.connect(+new URL(placa.ruta).port, '127.0.0.1');
+      if (!/reinicio para conectar/.test(placa.oido)) s.write(`!cerebro 10.0.2.2:${c.tcp}\n!wifi casa\n`);
+      s.on('error', () => {}).on('data', () => {}).on('close', () => { if (!t.signal.aborted) placa.reloj = setTimeout(enchufa, 300); });
+      placa.di = l => s.write(l + '\n');
+      placa.suelta = () => { s.removeAllListeners('close'); s.destroy(); clearTimeout(placa.reloj); };
+    };
+    enchufa();
+  };
+  t.after(() => placa.suelta?.());
+  const { c, ve, id, signos } = await pideUnFaro(t, placa, {});
+  await hasta('que Claude corrija su error', () => c.claude.pedidos.length === 2, 25_000);
+
+  const van = ve.length;
+  await c.pon('/api/placa', { id, haz: 'dicta', texto: LARGO });
+  await signos('que lleguen enteras 3 KB de leyes', s => s.nombre === 'Largo' && cuanto(s.signos.seres, 'medusa') === 5, 60_000);
+  assert.deepEqual(ve.slice(van).filter(m => m.que === 'falta'), []);
+  const foto = await fetch(`${c.url}/api/foto?id=${id}`);
+  assert.equal(foto.headers.get('content-type'), 'image/png');
+
+  // El cerebro se cierra de golpe: la placa se entera y sigue a su aire.
+  c.proceso.kill('SIGKILL');
+  await hasta('que la placa vuelva a buscarlo', async () => { placa.di('!estado'); await espera(400); return /I con WiFi, buscando el cerebro; [^\n]*\s*$/.test(placa.oido.trimEnd()); }, 15_000);
   assert.ok(!/Guru Meditation(?![^\n]*Cache error)|assert failed|Stack canary/.test(placa.oido));
 });

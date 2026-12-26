@@ -210,11 +210,13 @@ static void pintaLed() {
 #endif
 
 // ---------------------------------------------------------------- foto para la IA
-// La IA ve lo mismo que la persona: el fotograma reducido, en RGB565 y base64.
+// La IA ve lo mismo que la persona: el fotograma reducido, en RGB565 y base64. Todo sale por
+// diceFila, también el principio y el fin: si fueran por otra cola, adelantarían a las filas.
 static int fotoPaso = 2;
 static void empiezaFoto() {
   fotoPaso = max(1, (universo.ancho() + 80) / 160);
-  dice("F %d %d", universo.ancho() / fotoPaso, universo.alto() / fotoPaso);
+  char b[24];
+  diceFila(b, snprintf(b, sizeof b, "F %d %d\n", universo.ancho() / fotoPaso, universo.alto() / fotoPaso));
 }
 static bool filasFoto(int y, int n, const uint16_t* f) {
   static char b[12 + (240 * 2 + 2) / 3 * 4 + 4];
@@ -285,7 +287,7 @@ static void pincel(void*) {
 #endif
     if (foto) {
       quiereFoto = false;
-      dice("F fin");
+      if (posando) diceFila("F fin\n", 6);
     }
 
     // Entre fotogramas: dedo, inclinación y encargos.

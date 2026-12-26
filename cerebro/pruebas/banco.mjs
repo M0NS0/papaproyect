@@ -113,7 +113,7 @@ export async function enciende(t, guion, entorno = {}) {
   t.after(async () => {
     cosas.forEach(f => f());
     p.kill();
-    await new Promise(r => p.exitCode === null ? p.on('exit', r) : r());
+    await new Promise(r => (p.exitCode ?? p.signalCode) === null ? p.on('exit', r) : r());
     claude.cierra();
     fs.rmSync(casa, { recursive: true, force: true });
   });

@@ -12,8 +12,17 @@
 #include <esp_wifi.h>
 #include <freertos/message_buffer.h>
 #include <freertos/stream_buffer.h>
+#if defined(EMULADOR)
+#include "red_emulada.h"  // QEMU no tiene radio: una tarjeta de red hace sus veces
+#define WiFi wifiEmulada
+#else
+constexpr int PRISA = 1;
+#endif
 
 constexpr int PUERTO_TCP = 7778, PUERTO_UDP = 7779;
+constexpr uint32_t SIN_WIFI = 30000 / PRISA;     // sin encontrarla este tiempo, se abre el portal
+constexpr uint32_t BUSCA_WIFI = 45000 / PRISA;   // y cada tanto se vuelve a buscar
+constexpr uint32_t PORTAL = 900000;              // pasado este tiempo ya no se anuncia
 constexpr int MAX_RENGLON = 640;
 
 char nombrePlaca[20] = "demiurgo";
@@ -61,21 +70,19 @@ bool diceFila(const char* s, size_t n) {
   return porSerie;
 }
 
-#if defined(EMULADOR)
-void abreEnlace() {}
-void abrePortal() {}
-#else
-
-// Algo que decirle a la persona en la pantalla: es una línea de Génesis más.
-static void narra(const char* s) {
-  xStreamBufferSend(entrada, s, strlen(s), pdMS_TO_TICKS(100));
+// Algo que decirle a la persona en la pantalla: es una línea de Génesis más, y no puede caer en
+// mitad de otra que esté llegando.
+static bool entera = true;
+static bool narra(const char* s) {
+  return entera && xStreamBufferSend(entrada, s, strlen(s), pdMS_TO_TICKS(100));
 }
 
 // ---------------------------------------------------------------- portal
 static WebServer* web = nullptr;
 static WiFiUDP* dns = nullptr;
 static char clavePortal[9];
-static uint32_t portalDesde = 0;
+static uint32_t portalDesde = 0, aviso = 0;
+static bool portalPedido = false;  // lo abrió la persona, y no que la WiFi haya fallado
 
 static const char PAGINA[] = R"HTML(<!doctype html><html lang=es><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1"><title>Demiurgo</title>
 <style>body{font:17px/1.45 system-ui,sans-serif;background:#f4c21d;color:#1d1a10;margin:0;padding:24px}main{max-width:26em;margin:auto}h1{margin:0 0 .2em}label{display:block;margin:1em 0 .3em;font-weight:600}
@@ -150,11 +157,19 @@ extern "C" esp_err_t __wrap_esp_wifi_init(const wifi_init_config_t* c) {
   return __real_esp_wifi_init(&w);
 }
 
-static void montaPortal() {
-  if (web) return;
+static void conecta() { WiFi.begin(ajustes.red, ajustes.clave[0] ? ajustes.clave : nullptr); }
+
+static void montaPortal(bool pedido) {
+  portalPedido = pedido;
+  portalDesde = millis();
+  aviso = 0;
+  if (web) return;  // ya lo estaba: que vuelva a decir la clave
   // La clave se ve en la pantalla: solo quien está delante puede configurar la placa.
   snprintf(clavePortal, sizeof clavePortal, "%08u", (unsigned)(esp_random() % 100000000u));
   WiFi.mode(ajustes.red[0] ? WIFI_AP_STA : WIFI_AP);
+  // Mientras busca una WiFi que no aparece, la radio salta de canal y echa al móvil de la nuestra:
+  // así no habría quien la configurase. Que deje de insistir; ya la buscaremos de vez en cuando.
+  if (ajustes.red[0] && WiFi.status() != WL_CONNECTED) WiFi.setAutoReconnect(false), WiFi.disconnect();
   WiFi.softAP("Demiurgo", clavePortal, 1, 0, 2);
   WiFi.scanNetworks(true);
   dns = new WiFiUDP;
@@ -167,20 +182,39 @@ static void montaPortal() {
     web->send(302, "text/plain", "");
   });
   web->begin();
-  portalDesde = millis();
   snprintf(estadoRed, sizeof estadoRed, "portal abierto: WiFi Demiurgo, clave %s", clavePortal);
   dice("I %s", estadoRed);
 }
-static void atiendePortal() {
-  static uint32_t aviso = 0;
+static void cierraPortal() {
+  web->stop(), dns->stop();
+  delete web;
+  delete dns;
+  web = nullptr, dns = nullptr;
+  WiFi.softAPdisconnect(true);
+  WiFi.setAutoReconnect(true);
+  dice("I portal cerrado");
+}
+static void atiendePortal(bool hay) {
+  static uint32_t busca = 0;
   contestaDns();
   web->handleClient();
-  // El aviso sale al principio y cada minuto durante un cuarto de hora; luego no molesta.
-  if ((!aviso || millis() - aviso > 60000) && millis() - portalDesde > 9000 && millis() - portalDesde < 900000) {
-    aviso = millis();
-    char b[160];
-    snprintf(b, sizeof b, "DI \"Para darme una mente, únete desde el móvil a la WiFi Demiurgo. Clave: %s\"\n", clavePortal);
-    narra(b);
+  const uint32_t ya = millis(), lleva = ya - portalDesde;
+  // Si se abrió porque faltaba la WiFi, sobra en cuanto vuelve. Si lo pidió alguien, espera.
+  if (hay && (!portalPedido || lleva > PORTAL)) return cierraPortal();
+  // Se busca solo si no hay un móvil dentro, a medio configurar.
+  if (!hay && ajustes.red[0] && lleva > BUSCA_WIFI && ya - busca > BUSCA_WIFI && !WiFi.softAPgetStationNum()) busca = ya, conecta();
+  // El aviso sale al abrirlo (tras la entradilla) y dos veces más; luego no molesta.
+  if ((!aviso || ya - aviso > 300000) && ya > 9000 && lleva < PORTAL) {
+    char red[33], b[260];
+    strlcpy(red, ajustes.red, sizeof red);
+    for (char* p = red; *p; p++)
+      if (*p == '"' || (uint8_t)*p < ' ') *p = '\'';
+    // La clave, en grande, que en una pantalla pequeña la frase no cabe entera. La primera vez
+    // dura lo que se tarda en sacar el móvil y teclearla.
+    const int dura = aviso ? 20 : 50, n = snprintf(b, sizeof b, "TITULO \"%s\" %d\n", clavePortal, dura);
+    if (hay || !red[0]) snprintf(b + n, sizeof b - n, "DI \"Es la clave de la WiFi Demiurgo. Únete desde el móvil para darme una mente.\" %d\n", dura);
+    else snprintf(b + n, sizeof b - n, "DI \"Es la clave de la WiFi Demiurgo: únete desde el móvil si la tuya ha cambiado. No encuentro %s.\" %d\n", red, dura);
+    if (narra(b)) aviso = ya;
   }
 }
 
@@ -221,6 +255,7 @@ static bool buscaCerebro(IPAddress& ip, uint16_t& puerto) {
 static void cuelga() {
   enchufe.stop();
   conectado = false;
+  if (!entera) entera = true, narra("\n");  // lo que quedó a medias acaba aquí
   strlcpy(estadoRed, "con WiFi, buscando el cerebro", sizeof estadoRed);
 }
 static void conversa() {
@@ -248,6 +283,7 @@ static void conversa() {
   int n = min((int)min(hueco, sizeof b), enchufe.available());
   if (n > 0 && (n = enchufe.read(b, n)) > 0) {
     xStreamBufferSend(entrada, b, n, 0);
+    entera = b[n - 1] == '\n';
     ultimaVoz = millis();
   }
   // Y lo que cuenta la placa, siempre líneas enteras.
@@ -260,27 +296,31 @@ static void conversa() {
 }
 
 static void enlace(void*) {
-  uint32_t desde = millis();
-  bool hubo = false;
+  uint32_t desde = millis();  // la última vez que hubo WiFi
+  bool habia = false;
   if (ajustes.red[0]) {
     WiFi.mode(WIFI_STA);
     WiFi.setHostname(nombrePlaca);
     WiFi.setAutoReconnect(true);
-    WiFi.begin(ajustes.red, ajustes.clave[0] ? ajustes.clave : nullptr);
+    conecta();
     snprintf(estadoRed, sizeof estadoRed, "conectando con la WiFi %s", ajustes.red);
   } else {
     quierePortal = true;
   }
   for (;;) {
-    if (quierePortal) quierePortal = false, montaPortal();
-    if (web) atiendePortal();
-    if (WiFi.status() == WL_CONNECTED) {
-      if (!hubo) {
-        hubo = true;
-        configTime(ajustes.zona * 60, 0, "pool.ntp.org", "time.google.com");
-        strlcpy(estadoRed, "con WiFi, buscando el cerebro", sizeof estadoRed);
-        dice("I conectada a %s como %s", ajustes.red, WiFi.localIP().toString().c_str());
-      }
+    const bool hay = WiFi.status() == WL_CONNECTED;
+    if (hay && !habia) {
+      configTime(ajustes.zona * 60, 0, "pool.ntp.org", "time.google.com");
+      strlcpy(estadoRed, "con WiFi, buscando el cerebro", sizeof estadoRed);
+      dice("I conectada a %s como %s", ajustes.red, WiFi.localIP().toString().c_str());
+    } else if (!hay && habia) {
+      cuelga();
+      snprintf(estadoRed, sizeof estadoRed, "sin WiFi: %s no aparece", ajustes.red);
+    }
+    habia = hay;
+    if (quierePortal) quierePortal = false, montaPortal(true);
+    if (web) atiendePortal(hay);
+    if (hay) {
       desde = millis();
       conversa();
       // El reloj de internet, si el cerebro no ha dado ya la hora
@@ -294,9 +334,8 @@ static void enlace(void*) {
           narra(b);
         }
       }
-    } else {
-      if (conectado) cuelga();
-      if (ajustes.red[0] && !web && millis() - desde > 60000) quierePortal = true;  // ¿ha cambiado la WiFi?
+    } else if (ajustes.red[0] && !web && millis() - desde > SIN_WIFI) {
+      montaPortal(false);  // ¿ha cambiado la WiFi, o está apagado el router?
     }
     vTaskDelay(pdMS_TO_TICKS(conectado ? 8 : 30));
   }
@@ -310,7 +349,9 @@ void abreEnlace() {
   salida = xMessageBufferCreateStatic(sizeof memSalida - 1, memSalida, &cajaSalida);
   fotos = xMessageBufferCreateStatic(sizeof memFotos - 1, memFotos, &cajaFotos);
   turno = xSemaphoreCreateMutex();
+#if defined(EMULADOR)
+  enciendeRedEmulada();
+#endif
   if (!entrada || !salida || !fotos || !turno) return;
   xTaskCreatePinnedToCore(enlace, "enlace", 6144, nullptr, 2, &tareaEnlace, 0);
 }
-#endif

@@ -8,6 +8,9 @@
 // Una línea normal es Génesis y se cumple. Si empieza por ! es una orden para la placa.
 #include "placa.h"
 #include <WiFi.h>
+#if defined(EMULADOR)
+#include "red_emulada.h"
+#endif
 
 using namespace demiurgo;
 
@@ -137,6 +140,9 @@ static void ordena(const char* s, bool porSerie) {
     guardaAjustes();
     dice("I cerebro: %s", ajustes.cerebro[0] ? ajustes.cerebro : "el que encuentre en la red");
   } else if (es("portal")) abrePortal();
+#if defined(EMULADOR)
+  else if (es("router")) routerApagado = !numero(1);
+#endif
   else if (es("reinicia")) ESP.restart();
   else if (es("dedo")) {  // !dedo x y pulsa
     lejano.x = numero(0), lejano.y = numero(0);
