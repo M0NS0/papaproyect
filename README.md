@@ -12,29 +12,44 @@ Abre `web/index.html` en el navegador. Es el mismo motor que corre en el ESP32, 
 
 ## Ponerlo en la placa
 
+### La amarilla, desde el navegador
+
+La ESP32-2432S028 («Cheap Yellow Display»), con uno o con dos puertos USB, se graba sin instalar nada:
+
+1. Descarga [`instalador/demiurgo-instalador.html`](instalador/demiurgo-instalador.html) en un ordenador (en GitHub, con la flecha de descarga de arriba a la derecha) y ábrelo con Chrome o Edge.
+2. Conecta la placa con un cable USB de datos, que muchos solo cargan. Al puerto USB-C de la placa hay que llegar con un cable que acabe en USB grande: de USB-C a USB-C no funciona.
+3. Sigue los pasos. Graba el programa, comprueba contigo que la pantalla se ve y se toca bien, y le da tu WiFi.
+
+### Las demás, con PlatformIO
+
 Hacen falta un ESP32 con pantalla en color, un cable USB de datos y [PlatformIO](https://platformio.org/install/cli) (`pip install platformio`).
 
 ```sh
 cd firmware
-pio run -e cyd -t upload
+pio run -e auto -t upload
 ```
 
-Cambia `cyd` por el perfil de tu placa:
+Cambia `auto` por el perfil de tu placa:
 
 | Perfil | Placa |
 |---|---|
-| `cyd` | La amarilla ESP32-2432S028R («Cheap Yellow Display») |
 | `auto` | Un ESP32 con pantalla que LovyanGFX reconoce sola: M5Stack, TTGO T-Display, WT32-SC01… |
 | `auto-s3` | Lo mismo con ESP32-S3 y PSRAM |
 | `suelta` | Un ESP32 y una pantalla SPI cableada por ti. Los pines se ponen en `firmware/platformio.ini` |
 | `redonda` | Lo mismo, con una GC9A01 redonda de 240 × 240 |
+| `cyd` | La amarilla, si prefieres compilarla. Después, `python3 instalador/construir.py` hace otro instalador |
 
-Si los colores salen en negativo o cambiados, si la imagen está girada o si el táctil no acierta, mira los comentarios de `platformio.ini` y las órdenes `!gira` y `!calibra` de más abajo.
+### Si se ve raro
+
+Pulsa BOOT en los diez primeros segundos y saldrá una carta de ajuste. En ella, un toque de BOOT cambia los colores, un segundo cambia la postura y tres segundos calibran el dedo. La placa se acuerda. Si la amarilla se queda en blanco o en negro, `!panel` prueba el otro modelo de pantalla ([por USB](#hablar-con-la-placa-por-usb)).
+
+### Lo que hace
 
 La placa ya funciona sola. Va pasando por los universos que lleva dentro y los altera a su aire.
 
 - **Dedo**: vierte, empuja o hace estallar lo que toque en cada universo.
 - **Botón BOOT**: un toque pasa a otro universo. Mantenerlo un segundo hace que ocurra algo. Seis segundos abren la configuración de la WiFi.
+- **WiFi**: encenderla es lo que más corriente pide. Si con tu cable se queda corta, sigue sin WiFi y lo dice en la pantalla. Prueba con otro cable.
 - **Lo que tenga la placa**: con acelerómetro, el agua cae hacia donde inclinas. En la amarilla, el led de detrás toma el color del universo, y el sensor de luz nota si apagas la habitación.
 
 ## Darle una mente
@@ -50,7 +65,7 @@ npm start
 
 **Por WiFi.** La primera vez, la placa crea su propia red, «Demiurgo», y enseña la clave en la pantalla. Únete desde el móvil, dile cuál es tu WiFi (de 2,4 GHz) y ella encuentra el cerebro. Si no lo encuentra, escribe la IP del ordenador en esa misma página. El día que cambies de router, volverá a ofrecerte su red.
 
-**Por cable.** `SERIE=auto npm start`. No hace falta WiFi.
+**Por cable.** Arranca con `npm run cable` en vez de `npm start`, y no hace falta WiFi. Cierra antes la página del instalador, que ocupa el puerto.
 
 Después abre `http://localhost:7777`, o desde el móvil la dirección que aparece al arrancar. Esa página pasa a ser el mando de la placa: le pides cosas, tocas su pantalla a distancia, ves las leyes según se dictan y guardas en ella los universos que te gusten.
 
@@ -84,7 +99,7 @@ El límite, el modelo, la frecuencia y los puertos se cambian en `cerebro/.env`.
 | `!siguiente`, `!lista`, `!carga isla` | Otro universo, los que hay, uno en concreto |
 | `!wifi "red" "clave"`, `!portal` | Conectar desde aquí, o configurarlo desde el móvil |
 | `!cerebro 192.168.1.20` | Dónde está el cerebro. Sin nada, lo busca |
-| `!brillo 60`, `!gira 0` a `3`, `!calibra` | Pantalla y táctil |
+| `!brillo 60`, `!carta`, `!colores`, `!gira`, `!calibra`, `!panel` | Pantalla y táctil: la carta de ajuste y lo que se arregla con ella |
 | `!estado`, `!ayuda` | Cómo va, y el resto de órdenes |
 
 ## Génesis, el lenguaje de los universos
@@ -120,6 +135,7 @@ Para añadir uno tuyo, déjalo en `universos/` y ejecuta `web/construir.sh`. Sal
 |---|---|
 | `motor/` | La física, el pintor, el intérprete de Génesis y el instinto |
 | `firmware/` | El programa del ESP32 |
+| `instalador/` | La página que lo graba en la placa amarilla |
 | `web/` | La página: simulador y mando |
 | `cerebro/` | El servidor que habla con Claude |
 | `universos/`, `docs/` | Los ejemplos y la guía del lenguaje |
@@ -132,8 +148,8 @@ pruebas/correr.sh          # el motor: física, memoria y textos al azar (necesi
 cd cerebro && npm test     # el cerebro y la página, con un Claude simulado
 ```
 
-La página se prueba en un navegador si está Playwright. `pruebas/placa.py` arranca el firmware en el [QEMU de Espressif](https://github.com/espressif/qemu/releases), habla con él y lo configura como lo haría un móvil; su cabecera explica cómo.
+La página se prueba en un navegador si está Playwright. Con el [QEMU de Espressif](https://github.com/espressif/qemu/releases) se prueba también el firmware: `pruebas/placa.py` lo arranca, habla con él y lo configura como lo haría un móvil, y `npm test` comprueba que el instalador graba un ESP32 emulado y que el cerebro lo gobierna. La cabecera de cada prueba explica cómo.
 
 ### Qué está probado y qué no
 
-El motor, la página y el cerebro pasan sus pruebas. El firmware arranca en el emulador, y allí se configura desde su portal, encuentra el cerebro por la red, cumple lo que le dicta y se repone si se corta. **Todavía no ha corrido en una placa de verdad.** El emulador no tiene pantalla ni radio, así que los colores, el táctil, la WiFi en el aire y la velocidad (unos 30 fotogramas por segundo, calculados) están por comprobar. Tampoco se ha probado aún contra la API real de Claude.
+El motor, la página, el cerebro y el instalador pasan sus pruebas. El firmware arranca en el emulador con una pantalla simulada de cada tipo, y allí se configura desde su portal, encuentra el cerebro por la red, cumple lo que le dicta y se repone si se corta. **Todavía no ha corrido en una placa de verdad.** Los colores, el táctil, la WiFi en el aire, el consumo y la velocidad (unos 30 fotogramas por segundo, calculados) están por comprobar. Tampoco se han probado el cable en Windows ni la API real de Claude.

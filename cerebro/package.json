@@ -6,6 +6,7 @@
   "type": "module",
   "scripts": {
     "start": "node cerebro.mjs",
+    "cable": "node cerebro.mjs cable",
     "test": "node --test --test-timeout=240000 pruebas/*.test.mjs"
   },
   "engines": {

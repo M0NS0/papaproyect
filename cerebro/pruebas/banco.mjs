@@ -100,13 +100,13 @@ export class PlacaFalsa {
 }
 
 // ---- el cerebro, de verdad
-export async function enciende(t, guion, entorno = {}) {
+export async function enciende(t, guion, entorno = {}, ...como) {
   const claude = await claudeFalso(guion ?? (() => '# sigue'));
   const [web, tcp, udp] = [await puertoLibre(), await puertoLibre(), await puertoLibre()];
   const casa = fs.mkdtempSync(path.join(os.tmpdir(), 'demiurgo-'));
   const env = { PATH: process.env.PATH, HOME: casa, MEMORIA: path.join(casa, 'memoria'), ANTHROPIC_BASE_URL: claude.url, ANTHROPIC_API_KEY: 'de-mentira', PUERTO: web, PUERTO_PLACAS: tcp, PUERTO_VOZ: udp, SOLO_AQUI: '1', CADA_MINUTOS: '0', MODELO: 'claude-opus-5-6', SERIE: '', ESFUERZO: 'medium', PRESUPUESTO_DIA: '1', ...entorno };
   for (const k in env) if (env[k] === null) delete env[k];
-  const p = spawn(process.execPath, [path.join(import.meta.dirname, '../cerebro.mjs')], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  const p = spawn(process.execPath, [path.join(import.meta.dirname, '../cerebro.mjs'), ...como], { env, stdio: ['ignore', 'pipe', 'pipe'] });
   let dice = '';
   for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', x => { dice += x; });
   const cosas = [];

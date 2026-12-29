@@ -1,0 +1,738 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Instalar Demiurgo</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<!-- Por aquí pasa la clave de una WiFi: esta página tiene prohibido hablar con internet. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; img-src data:">
+<style>
+/* De la misma familia que web/index.html: la página es la placa. Los cuatro pasos son taladros de
+   una misma pista, y cada uno se suelda al terminarlo. */
+:root{color-scheme:light dark;
+--placa:light-dark(#f4c21d,#33290d);--pista:light-dark(#e9b411,#3e3212);--tinta:light-dark(#1b170c,#f7e8b4);
+--tenue:light-dark(#574711,#cdbb80);--papel:light-dark(#fffaf0,#1c1608);--linea:light-dark(#1b170c,#a8955a);
+--cobre:light-dark(#c99a0c,#6d5a24);--negro:#121214;
+--rotulo:"National Park","Avenir Next","Segoe UI",system-ui,sans-serif;--codigo:"Sometype Mono",ui-monospace,Menlo,Consolas,monospace;
+--dibujo:url(%CARTA%)}
+*,::before,::after{box-sizing:border-box}
+*{min-width:0}
+[hidden]{display:none!important}
+html{overflow-x:clip}
+body{margin:0;background:var(--placa);color:var(--tinta);font:500 17px/1.5 var(--rotulo);overflow-x:clip;position:relative;min-height:100vh}
+#pistas{position:absolute;inset:0;overflow:hidden;z-index:-1;pointer-events:none}
+#pistas svg{display:block}
+#pistas path{fill:none;stroke:var(--pista);stroke-width:5;stroke-linejoin:round}
+#pistas circle{fill:var(--placa);stroke:var(--pista);stroke-width:4}
+h1,h2,h3,p,ul{margin:0}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;font-weight:800;letter-spacing:-.01em}
+h2{font-size:22px;line-height:1.3;font-weight:800}
+h3{font-size:18px;line-height:1.3;font-weight:800}
+button,input{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--tinta);outline-offset:3px}
+h2:focus{outline:none}
+header{display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;max-width:1120px;margin:auto;padding:22px 24px 18px}
+header p{flex:1 1 320px;max-width:62ch;color:var(--tenue);line-height:1.4}
+main{max-width:1120px;margin:auto;padding:0 24px 34px;display:grid;gap:30px 48px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:940px){main{grid-template-columns:minmax(0,520px) minmax(0,1fr)}#mesa{position:sticky;top:20px;align-self:start}}
+
+/* ------- la pantalla */
+#hueco{position:relative;display:grid;place-items:center;margin:5px 0}
+#hueco>*{grid-area:1/1}
+#halo{width:100%;height:100%;filter:blur(30px) saturate(1.7) brightness(1.25);mix-blend-mode:screen;pointer-events:none}
+#modulo{position:relative;z-index:1;width:100%;padding:14px;background:var(--negro);border-radius:14px;box-shadow:0 0 0 2px #3a3a3e,0 0 0 5px #c9c7bd,0 10px 30px #0006}
+#pantalla,#carta{display:block;width:100%;aspect-ratio:4/3;image-rendering:pixelated;background-color:#000;border-radius:2px}
+#lectura{display:flex;justify-content:space-between;gap:4px 18px;flex-wrap:wrap;margin-top:14px;min-height:26px;font-variant-numeric:tabular-nums}
+#lectura b{font-weight:800}
+#lectura span{color:var(--tenue)}
+.carta{background:#000 var(--dibujo) center/100% 100%;aspect-ratio:4/3;image-rendering:pixelated}
+.negativo{filter:invert(1)}.cambiados{filter:url(#rojoporazul)}.ambos{filter:url(#rojoporazul) invert(1)}
+.vuelta{transform:rotate(180deg)}.espejo{transform:scaleX(-1)}.volteada{transform:scaleY(-1)}
+
+/* ------- los pasos */
+#pasos{list-style:none;margin:0;padding:0}
+#pasos>li{position:relative;padding:0 0 26px 46px}
+#pasos>li::before{content:"";position:absolute;left:12px;top:16px;bottom:-16px;width:5px;background:var(--cobre)}
+#pasos>li:last-child::before{content:none}
+#pasos>li::after{content:"";position:absolute;left:0;top:0;width:29px;height:29px;border-radius:50%;border:6px solid var(--cobre);background:var(--placa)}
+#pasos>li.hecho::after{background:radial-gradient(circle at 36% 30%,#fff,#c9c7bd 45%,#8f8d84);border-width:4px}
+#pasos>li[aria-current]::after{border-color:var(--tinta)}
+#pasos>li:not([aria-current],.hecho) h2{color:var(--tenue)}
+.resumen{color:var(--tenue)}
+.vista{display:grid;gap:16px;margin-top:10px;justify-items:start;max-width:60ch}
+.fila{display:flex;flex-wrap:wrap;gap:10px}
+.lleno,.sueto{min-height:52px;border-radius:8px;font-weight:800;padding:0 20px;cursor:pointer}
+.lleno{border:0;background:var(--tinta);color:var(--placa)}
+.sueto{border:2px solid var(--linea);background:none;font-weight:700}
+.sueto:hover{background:var(--tinta);color:var(--placa)}
+.ocupado .lleno,.ocupado .sueto{opacity:.45;cursor:default}
+#aviso{display:grid;gap:10px;justify-items:start;max-width:60ch;margin:12px 0 18px;padding:16px 18px;border:2px solid var(--linea);border-radius:8px;background:var(--papel)}
+#aviso ul{padding-left:1.2em}
+#aviso li+li{margin-top:6px}
+#tanto{font-size:64px;line-height:1;font-weight:800;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+
+/* ------- el canto de la placa */
+.canto{display:grid;grid-template-columns:104px minmax(0,1fr);gap:0 14px;align-items:center}
+.canto svg{grid-row:1/3;width:104px;height:178px}
+.canto p:nth-of-type(1){align-self:end;padding-bottom:12px}
+.canto p:nth-of-type(2){align-self:start;padding-top:8px;color:var(--tenue)}
+
+/* ------- a cuál se parece */
+.variantes{display:grid;grid-template-columns:repeat(auto-fill,minmax(128px,1fr));gap:14px;align-items:start;width:100%}
+.variantes button{padding:0;border:0;background:none;cursor:pointer;font-weight:700;font-size:15px;line-height:1.25;text-align:left}
+.variantes i{display:block;padding:6px;margin-bottom:6px;border-radius:7px;background:var(--negro);box-shadow:0 0 0 1px #3a3a3e,0 4px 12px #0004;transition:transform .15s}
+.variantes button:hover i{transform:translateY(-3px)}
+.variantes .carta{display:block}
+.rayas{display:block;aspect-ratio:4/3;background:linear-gradient(100deg,#000 0 38%,#0000 38%),repeating-linear-gradient(0deg,#e9e9f2 0 3px,#6d6f86 3px 5px,#c9b9e6 5px 9px)}
+
+/* ------- escribir */
+form{display:grid;gap:12px;width:100%;max-width:420px}
+label{display:grid;gap:4px;font-weight:700}
+input:not([type=checkbox]){height:52px;width:100%;border:2px solid var(--linea);border-radius:8px;background:var(--papel);padding:0 14px;font-weight:500}
+.ve{display:flex;align-items:center;gap:10px;min-height:44px;font-weight:500}
+.ve input{width:20px;height:20px;accent-color:var(--tinta)}
+.junto{display:flex;gap:8px;max-width:none}
+.junto input{flex:1}
+footer{max-width:1120px;margin:auto;padding:0 24px 40px;display:grid;gap:8px}
+summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center;width:fit-content}
+summary::before{content:"";width:12px;height:12px;margin:0 12px 0 3px;border:solid var(--tinta);border-width:0 3px 3px 0;transform:rotate(-45deg);transition:transform .15s}
+details[open] summary::before{transform:rotate(45deg)}
+pre{margin:10px 0 14px;max-height:340px;overflow:auto;padding:16px 18px;border-radius:8px;background:#17171a;color:#d9d6cb;font:400 14px/1.55 var(--codigo);white-space:pre-wrap;overflow-wrap:anywhere}
+@media(max-width:480px){header{padding:16px 16px 12px}main,footer{padding-left:16px;padding-right:16px}#modulo{padding:8px;border-radius:11px}#pasos>li{padding-left:38px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div id="pistas" aria-hidden="true"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="rojoporazul" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 1 0 0  0 1 0 0 0  1 0 0 0 0  0 0 0 1 0"/></filter></svg>
+
+<header>
+  <h1>Demiurgo</h1>
+  <p>Instalador para la placa amarilla ESP32-2432S028. El programa va dentro de este archivo, que no descarga ni envía nada.</p>
+</header>
+
+<main>
+  <section id="mesa" aria-label="La pantalla">
+    <div id="hueco">
+      <canvas id="halo" width="32" height="24" aria-hidden="true"></canvas>
+      <div id="modulo">
+        <canvas id="pantalla" width="320" height="240" role="img" aria-label="Un universo hecho de granos de arena"></canvas>
+        <div id="carta" class="carta" role="img" aria-label="Fondo negro. Arriba, una flecha blanca que apunta hacia arriba. Debajo, un recuadro rojo a la izquierda, uno verde en el centro y uno azul a la derecha. El resto es texto blanco." hidden></div>
+      </div>
+    </div>
+    <div id="lectura" role="status"><b id="nombre"></b><span id="pulso"></span></div>
+  </section>
+
+  <ol id="pasos">
+    <li>
+      <h2 tabindex="-1">Instala el programa</h2>
+      <div class="vista" data-v="no-vale" hidden>
+        <p>Esta ventana no puede hablar con aparatos conectados por USB. Descarga este archivo y ábrelo con <b>Chrome</b> o <b>Edge</b>, en un ordenador con Windows, Mac o Linux.</p>
+      </div>
+      <div class="vista" data-v="inicio" hidden>
+        <p>Conecta la placa al ordenador:</p>
+        <div class="canto">
+          <svg viewBox="0 0 104 178" aria-hidden="true">
+            <rect x="14" y="4" width="16" height="170" rx="3" fill="#ffffff70" stroke="#00000026"/>
+            <rect x="56" y="4" width="14" height="170" rx="3" fill="#ffffff70" stroke="#00000026"/>
+            <rect x="48" y="16" width="7" height="146" fill="#a57c12"/>
+            <path d="M31 20h16v8H31zM31 150h16v8H31z" fill="#d8b24a"/>
+            <path d="M47 41v30h-8l-5-5V46l5-5z" fill="#121214" stroke="#d9d7cd" stroke-width="3"/>
+            <rect x="33" y="86" width="14" height="36" rx="7" fill="#121214" stroke="#d9d7cd" stroke-width="3"/>
+            <path d="M33 131h14v13H33z" fill="#f3efe2" stroke="#8f8d84"/>
+            <ellipse cx="41" cy="56" rx="19" ry="26" fill="none" stroke="var(--tinta)" stroke-width="4"/>
+            <path d="M60 56h42M60 104h42" stroke="var(--tinta)" stroke-width="3"/>
+          </svg>
+          <p><b>Aquí, un cable micro USB.</b> Tiene que ser de datos: hay muchos que solo cargan.</p>
+          <p>El USB-C también vale, pero solo si el otro extremo del cable es USB grande.</p>
+        </div>
+        <p>Al pulsar Instalar, el navegador enseña una lista de puertos. Elige el que diga <b>CH340</b> o <b>USB Serial</b>, y pulsa Conectar.</p>
+        <div class="fila"><button class="lleno" type="button" data-haz="instala" data-elige>Instalar</button><button class="sueto" type="button" data-haz="yaesta" data-elige>Ya está instalado</button></div>
+      </div>
+      <div class="vista" data-v="grabando" hidden>
+        <p id="tanto" role="progressbar" aria-label="Instalación" aria-valuemin="0" aria-valuemax="100">0 %</p>
+        <p id="fase" role="status"></p>
+        <p id="pista" hidden>Si no avanza, mantén pulsado el botón <b>BOOT</b> de la placa, por detrás, y suéltalo cuando empiece.</p>
+      </div>
+    </li>
+
+    <li>
+      <h2 tabindex="-1">Comprueba la pantalla</h2>
+      <div class="vista" data-v="igual" hidden>
+        <p>Tu placa tiene que enseñar ahora mismo este dibujo, derecho y con estos colores.</p>
+        <div class="fila"><button class="lleno" type="button" data-haz="igual">Se ve igual</button><button class="sueto" type="button" data-haz="distinta">Se ve distinta</button></div>
+      </div>
+      <div class="vista" data-v="variantes" hidden>
+        <p>Pulsa el dibujo que más se parezca a lo que ves en la placa. Si falla más de una cosa, ve de una en una.</p>
+        <div class="variantes">
+          <button type="button" data-haz="arregla" data-que="colores" data-x="1"><i><span class="carta negativo"></span></i>Colores en negativo</button>
+          <button type="button" data-haz="arregla" data-que="colores" data-x="2"><i><span class="carta cambiados"></span></i>Rojo y azul cambiados</button>
+          <button type="button" data-haz="arregla" data-que="colores" data-x="3"><i><span class="carta ambos"></span></i>Las dos cosas</button>
+          <button type="button" data-haz="arregla" data-que="gira" data-x="2"><i><span class="carta vuelta"></span></i>Boca abajo</button>
+          <button type="button" data-haz="arregla" data-que="gira" data-x="6"><i><span class="carta espejo"></span></i>Como en un espejo</button>
+          <button type="button" data-haz="arregla" data-que="gira" data-x="4"><i><span class="carta volteada"></span></i>En espejo y boca abajo</button>
+          <button type="button" data-haz="panel"><i><span class="rayas"></span></i>En negro, en blanco o con rayas</button>
+        </div>
+        <button class="sueto" type="button" data-haz="revisa">Volver</button>
+      </div>
+      <div class="vista" data-v="dedo" hidden>
+        <p>Toca la pantalla de la placa con la uña. Donde toques tiene que salir un punto amarillo.</p>
+        <div class="fila"><button class="lleno" type="button" data-haz="acierta">Sale donde toco</button><button class="sueto" type="button" data-haz="calibra">Sale en otro sitio</button><button class="sueto" type="button" data-haz="sindedo">No sale</button></div>
+      </div>
+      <div class="vista" data-v="flechas" hidden>
+        <p>En una esquina de la placa hay una flecha. Toca su punta con la uña, y luego las de las otras tres esquinas.</p>
+        <button class="sueto" type="button" data-haz="dejalo">No responde</button>
+      </div>
+    </li>
+
+    <li>
+      <h2 tabindex="-1">Dile cuál es tu WiFi</h2>
+      <div class="vista" data-v="red" hidden>
+        <p>Así Claude podrá dirigirla sin cable. Tiene que ser una red de 2,4 GHz. La clave va por el cable a la placa, y no sale de ella.</p>
+        <form data-haz="wifi" autocomplete="off">
+          <label>Red<input id="red" required maxlength="32" autocapitalize="off" spellcheck="false"></label>
+          <label>Contraseña<input id="clave" type="password" maxlength="63" autocomplete="new-password"></label>
+          <label class="ve"><input type="checkbox" id="ver">Ver la contraseña</label>
+          <div class="fila"><button class="lleno">Conectar</button><button class="sueto" type="button" data-haz="sinwifi">Ahora no</button></div>
+        </form>
+      </div>
+      <div class="vista" data-v="conectando" hidden><p role="status">La placa se reinicia y busca tu red. Puede tardar un minuto.</p></div>
+    </li>
+
+    <li>
+      <h2 tabindex="-1">Ya funciona</h2>
+      <div class="vista" data-v="fin" hidden>
+        <p>Va pasando sola por los treinta universos que lleva dentro. Toca su pantalla: cada uno hace algo distinto con tu dedo. Con el botón BOOT, un toque pasa a otro, y un segundo hace que ocurra algo.</p>
+        <button class="sueto" type="button" data-haz="siguiente">Siguiente universo</button>
+        <form data-haz="escribe" autocomplete="off">
+          <label for="frase">Escribe algo en su pantalla</label>
+          <div class="junto"><input id="frase" required maxlength="100" placeholder="Hola, universo"><button class="lleno">Escribir</button></div>
+        </form>
+        <h3>Falta la mente</h3>
+        <p>Para que Claude invente universos en directo, sigue el apartado «Darle una mente» del README del proyecto. Antes cierra esta página, que tiene ocupado el cable.</p>
+      </div>
+    </li>
+  </ol>
+</main>
+
+<div id="aviso" role="alert" hidden><h3></h3><ul></ul><div class="fila"></div></div>
+
+<footer>
+  <details id="detalles">
+    <summary>Detalles técnicos</summary>
+    <p>Si algo falla, cópialos y pégalos cuando pidas ayuda. La clave de tu WiFi no aparece.</p>
+    <pre id="diario" tabindex="0"></pre>
+    <button class="sueto" type="button" data-haz="copia">Copiar</button>
+  </details>
+  <details>
+    <summary>Licencias</summary>
+    <pre tabindex="0">%LICENCIAS%</pre>
+  </details>
+</footer>
+
+%CARGA%
+<script type="application/json" id="universos">%UNIVERSOS%</script>
+<script type="module">%ESPTOOL%</script>
+<script type="module">
+const { ESPLoader, Transport, ClassicReset } = window.esptool;
+const $ = id => document.getElementById(id), todos = (s, d = document) => [...d.querySelectorAll(s)];
+const espera = ms => new Promise(r => setTimeout(r, ms));
+const conPlazo = (p, ms) => Promise.race([p, espera(ms).then(() => { throw new Error('ha tardado demasiado'); })]);
+const BAUDIOS = 460800;
+
+// ------------------------------------------------------------------ el diario
+const diario = [];
+let parcial = '';
+function apunta(t) {
+  for (const l of (parcial + t).split('\n')) if (l.trim()) diario.push(`${(performance.now() / 1000).toFixed(1).padStart(6)}  ${l.trimEnd().slice(0, 400)}`);
+  parcial = '';
+  diario.splice(0, diario.length - 1500);
+  $('diario').textContent = diario.join('\n');
+}
+apunta(`Instalador de Demiurgo, programa ${$('carga').dataset.version}, esptool-js %ESPTOOL_VERSION%`);
+apunta(navigator.userAgent);
+addEventListener('error', e => apunta(`Error de la página: ${e.message}`));
+addEventListener('unhandledrejection', e => apunta(`Error de la página: ${e.reason?.stack ?? e.reason}`));
+
+// ------------------------------------------------------------------ lo que se graba
+async function desempaqueta(s) {
+  const crudo = Uint8Array.from(atob(s.textContent), c => c.charCodeAt(0));
+  return new Uint8Array(await new Response(new Blob([crudo]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
+}
+// La biblioteca comprueba lo escrito con MD5, que los navegadores no traen.
+function md5(d) {
+  const K = Int32Array.from({ length: 64 }, (_, i) => Math.abs(Math.sin(i + 1)) * 2 ** 32), R = [7, 12, 17, 22, 5, 9, 14, 20, 4, 11, 16, 23, 6, 10, 15, 21];
+  const m = new Uint8Array((d.length + 72) >> 6 << 6), v = new DataView(m.buffer), h = Int32Array.of(0x67452301, 0xefcdab89, 0x98badcfe, 0x10325476);
+  m.set(d); m[d.length] = 128;
+  v.setUint32(m.length - 8, d.length * 8, true); v.setUint32(m.length - 4, d.length / 2 ** 29, true);
+  for (let o = 0; o < m.length; o += 64) {
+    let [a, b, c, e] = h;
+    for (let i = 0; i < 64; i++) {
+      const q = i >> 4, f = [b & c | ~b & e, e & b | ~e & c, b ^ c ^ e, c ^ (b | ~e)][q], g = [i, 5 * i + 1, 3 * i + 5, 7 * i][q] & 15, r = R[q * 4 + (i & 3)];
+      const s = a + f + K[i] + v.getInt32(o + g * 4, true) | 0;
+      [a, e, c, b] = [e, c, b, b + (s << r | s >>> 32 - r) | 0];
+    }
+    h[0] += a; h[1] += b; h[2] += c; h[3] += e;
+  }
+  return Array.from(new Uint8Array(h.buffer), x => x.toString(16).padStart(2, '0')).join('');
+}
+
+// ------------------------------------------------------------------ el puerto
+let puerto = null, placa = null, alIrse = null;
+const lineas = (p, dtr, rts) => p.setSignals({ dataTerminalReady: dtr, requestToSend: rts });  // RTS sola: reinicio. DTR sola: BOOT.
+const CHIPS = [0x1a86, 0x10c4, 0x0403, 0x303a].map(usbVendorId => ({ usbVendorId }));  // los que llevan estas placas para el USB
+async function eligePuerto(cualquiera) {
+  puerto = await navigator.serial.requestPort(cualquiera ? {} : { filters: CHIPS });
+  const { usbVendorId: v, usbProductId: p } = puerto.getInfo();
+  apunta(`Puerto elegido: ${v ? `USB ${v.toString(16)}:${p.toString(16)}` : 'sin identificar'}`);
+}
+// Al desenchufarla, el navegador olvida el permiso: habrá que elegirla otra vez.
+navigator.serial?.addEventListener('disconnect', e => {
+  if (e.target !== puerto) return;
+  apunta('Se ha desenchufado');
+  puerto = null;
+  alIrse?.();
+});
+
+// La placa ya instalada, que habla por líneas.
+const SIN_RADIO = /^I sin WiFi: al encenderla (.+)/;
+class Placa {
+  #puerto = puerto; #lector; #esperas = new Set; #saludos = 0; #saludo = 0; #ecos = 0;
+  viva = false; giro = 1; colores = 0; universo = ''; nombre = ''; sinRadio = '';
+  async abre() {
+    await this.#puerto.open({ baudRate: BAUDIOS, bufferSize: 16384 });
+    this.viva = true;
+    this.#oye();
+  }
+  async reinicia() { await lineas(this.#puerto, false, true); await espera(120); await lineas(this.#puerto, false, false); }
+  async #oye() {
+    const lee = new TextDecoder;
+    let resto = '';
+    while (this.viva && this.#puerto.readable) {  // un ruido en el cable corta la lectura: se abre otra
+      const l = this.#lector = this.#puerto.readable.getReader();
+      try {
+        for (;;) {
+          const { value, done } = await l.read();
+          if (done) break;
+          const t = (resto + lee.decode(value, { stream: true })).split('\n');
+          resto = t.pop().slice(-2000);
+          for (const x of t) this.#entiende(x.replace(/\r$/, ''));
+        }
+      } catch (e) { apunta(`Lectura: ${e.name}`); } finally { l.releaseLock(); }
+    }
+    if (!this.viva) return;
+    this.viva = false;
+    alCambiarUniverso();
+    this.#seRinde(this.perdida = new Tropiezo('Se ha soltado la placa', ['Vuelve a enchufar el cable, espera un par de segundos y pulsa Reconectar.'], ['reconecta', 'Reconectar']));
+  }
+  #seRinde(e) {
+    for (const x of this.#esperas) x.falla(e);
+    this.#esperas.clear();
+    tropieza(e);
+  }
+  // Se ha encendido de nuevo. Una caída suelta no importa: si estaba enseñando la carta, que vuelva.
+  #saluda() {
+    const ya = performance.now();
+    this.#saludos = ya - this.#saludo < 30000 ? this.#saludos + 1 : 1;
+    this.#saludo = ya;
+    this.universo = this.nombre = this.sinRadio = '';
+    alCambiarUniverso();
+    if (this.#saludos === 5) this.#seRinde(new Tropiezo('La placa se reinicia una y otra vez', [CORRIENTE, 'Si sigue igual, copia los detalles técnicos de abajo para pedir ayuda.'], ['reconecta', 'Reconectar']));
+    else if (this.#saludos > 1 && /^(igual|variantes|dedo)$/.test(vista)) espera(200).then(() => this.seguro('!carta 120')).catch(() => {});
+  }
+  // Al encenderse, el chip dice algo a otra velocidad, y esa basura puede ir pegada a la primera línea.
+  #entiende(l) {
+    if (/^[A-Z] |^I|I ESP32|Guru|assert|abort|Backtrace|Brownout/.test(l)) apunta(`« ${l.replace(/^.*(?=I ESP32)/, '')}`);
+    let m = /; giro (\d), colores (\d), /.exec(l);
+    if (m) this.giro = +m[1], this.colores = +m[2];
+    if (/^H id=/.test(l)) this.#saluda();
+    if ((m = SIN_RADIO.exec(l))) {
+      this.sinRadio = m[1];
+      if (vista === 'red') tropieza(flojea(m[1]));
+    }
+    if ((m = /^C (\S+)/.exec(l))) this.universo = m[1], alCambiarUniverso();
+    if ((m = /^U (.+)/.exec(l))) this.nombre = m[1], alCambiarUniverso();
+    for (const e of this.#esperas) if ((m = e.patron.exec(l))) this.#esperas.delete(e), e.vale(m);
+  }
+  // Espera una línea que cumpla el patrón. Si se pasa el plazo, null.
+  cuando(patron, plazo) {
+    const p = new Promise((vale, falla) => {
+      const e = { patron, vale, falla };
+      this.#esperas.add(e);
+      setTimeout(() => { if (this.#esperas.delete(e)) vale(null); }, plazo);
+    });
+    p.catch(() => {});  // si nadie la espera ya, da igual
+    return p;
+  }
+  async di(orden, seApunta = orden) {
+    if (this.perdida) throw this.perdida;
+    apunta(`» ${seApunta}`);
+    if (/^!(panel|wifi)/.test(orden)) this.#saludos = 0;  // va a reiniciarse porque se lo pido
+    const e = this.#puerto.writable.getWriter();
+    try { await e.write(new TextEncoder().encode(orden + '\n')); } finally { e.releaseLock(); }
+  }
+  // Para lo que no tiene respuesta y no puede perderse: se pide un eco detrás y, si no vuelve, se repite.
+  async seguro(orden) {
+    for (let k = 0; k < 3; k++) {
+      const n = ++this.#ecos, eco = this.cuando(new RegExp(`^O ${n}$`), 3000);
+      await this.di(`${orden}\n!eco ${n}`, orden);
+      if (await eco) return;
+    }
+    throw new Tropiezo('La placa no contesta', MUDA, ['reconecta', 'Reconectar']);
+  }
+  async cierra() {
+    this.viva = false;
+    await this.#lector?.cancel().catch(() => {});
+    while (this.#puerto.readable?.locked) await espera(10);
+    await this.#puerto.close().catch(() => {});
+  }
+}
+
+// Enciende de cero la placa y espera a que salude. Si no se deja reiniciar, se le pregunta.
+async function despierta() {
+  await placa?.cierra();
+  placa = new Placa;
+  await placa.abre();
+  const saludo = placa.cuando(/^H id=|I (ESP32[^\s:,]*)(?:, rev|: (.+))/, 15000);
+  await placa.reinicia();
+  if (!await Promise.race([saludo, espera(7000)])) await placa.di('\n!estado', '!estado');
+  const m = await saludo;
+  if (!m) throw new Tropiezo('La placa no contesta', ['Pulsa el botón RST de la placa, por detrás, y prueba otra vez.', 'Comprueba que el programa está instalado: vuelve a pulsar Instalar.'], ['yaesta', 'Probar otra vez']);
+  if (m[2]) throw new Tropiezo('El programa arranca, pero algo le falla', [m[2], 'Copia los detalles técnicos de abajo para pedir ayuda.']);
+  await espera(150);  // que termine de presentarse
+}
+
+// ------------------------------------------------------------------ grabar
+const partes = todos('#carga script');
+async function graba(baudios) {
+  const archivos = await Promise.all(partes.map(async s => ({ address: +s.dataset.sitio, data: await desempaqueta(s) })));
+  const suma = archivos.reduce((s, a) => s + a.data.length, 0);
+  const p = puerto, transporte = new Transport(p, false);
+  const cargador = new ESPLoader({
+    transport: transporte, baudrate: baudios, serialOptions: { bufferSize: 16384 },
+    terminal: { clean() {}, writeLine: apunta, write: t => { parcial += t; } },
+    // Para entrar en modo de grabación, las dos señales a la vez; si no, como lo hace la biblioteca.
+    resetConstructors: { classicReset: (t, ms) => ms > 100 ? new ClassicReset(t, ms) : { async reset() {
+      await lineas(p, false, true); await espera(100); await lineas(p, true, false); await espera(ms); await lineas(p, false, false);
+    } } },
+  });
+  // Hay placas que solo entran a mano, con BOOT: se insiste medio minuto, y da tiempo a pulsarlo.
+  const conecta = cargador.connect.bind(cargador);
+  cargador.connect = modo => conecta(modo, 40);
+  const seVa = new Promise((_, no) => { alIrse = () => no(new DOMException('The device has been lost.', 'NetworkError')); });
+  seVa.catch(() => {});
+  const trabajo = async () => {
+    fase('Buscando la placa');
+    const pista = setTimeout(() => { $('pista').hidden = false; }, 4000);
+    try { await cargador.main(); } finally { clearTimeout(pista); $('pista').hidden = true; }
+    const chip = cargador.chip.CHIP_NAME;
+    if (chip !== 'ESP32') throw new Tropiezo(`Esta placa lleva un ${chip}`, ['Este instalador es para las que llevan el ESP32 clásico. No he tocado nada.']);
+    const cabe = await cargador.detectFlashSize();
+    if (/KB|^[12]MB/.test(cabe)) throw new Tropiezo(`Su memoria es de ${cabe}`, ['Hacen falta 4 MB. No he tocado nada.']);
+    fase('Grabando. No sueltes el cable.');
+    escena.llueve();
+    const desde = performance.now();
+    await cargador.writeFlash({
+      fileArray: archivos, flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false, compress: true, calculateMD5Hash: md5,
+      reportProgress(i, van, total) {
+        const antes = archivos.slice(0, i).reduce((s, a) => s + a.data.length, 0);
+        progreso((antes + archivos[i].data.length * van / total) / suma, (performance.now() - desde) / 1000);
+      },
+    });
+  };
+  try { await Promise.race([trabajo(), seVa]); } catch (e) {
+    // Hay cables y ordenadores que no aguantan la velocidad alta: lo que falla a medias se repite despacio.
+    e.despacio = baudios > 115200 && puerto && cargador.chip && !(e instanceof Tropiezo);
+    throw e;
+  } finally {
+    alIrse = null;
+    await conPlazo(transporte.disconnect(), 3000).catch(e => apunta(`Al cerrar: ${e.message}`));
+  }
+}
+function fase(t) { $('fase').textContent = t; lectura('Instalando', t.split('.')[0]); }
+function progreso(p, lleva) {
+  const n = Math.floor(p * 100), falta = p > 0.08 ? Math.ceil(lleva * (1 - p) / p / 5) * 5 : 0;
+  $('tanto').textContent = `${n} %`;
+  $('tanto').setAttribute('aria-valuenow', n);
+  lectura('Grabando', falta ? `faltan unos ${falta} segundos` : '');
+  escena.objetivo = p;
+}
+
+// ------------------------------------------------------------------ tropiezos
+class Tropiezo extends Error {
+  constructor(titulo, consejos, ...botones) { super(titulo); Object.assign(this, { consejos, botones }); }
+}
+const CABLE = 'Prueba con otro cable: muchos solo cargan. Al enchufar uno de datos, Windows avisa con un sonido.';
+const CORRIENTE = 'Suele ser falta de corriente. Enchúfala directamente al ordenador, sin alargador ni concentrador, y prueba con otro cable.';
+const flojea = porQue => new Tropiezo('Al encender la WiFi, la placa se cae', [
+  /corriente/.test(porQue) ? CORRIENTE : `Dice: «${porQue}». Copia los detalles técnicos de abajo para pedir ayuda.`, 'Todo lo demás funciona sin WiFi, y la mente también puede ir por el cable.']);
+function explica(e) {
+  if (e instanceof Tropiezo) return e;
+  const t = `${e.name}: ${e.message}`;
+  if (/SecurityError|policy/.test(t)) return new Tropiezo('Desde esta ventana no se puede', ['Descarga este archivo y ábrelo con Chrome o Edge, en un ordenador.']);
+  if (/NotFoundError|No port selected/.test(t)) return new Tropiezo('¿No sale la placa en la lista?', [CABLE, 'Si usas el USB-C de la placa, el otro extremo del cable tiene que ser USB grande.',
+    'En Windows puede faltar el controlador del chip CH340. Búscalo en Configuración, Windows Update, Opciones avanzadas, Actualizaciones opcionales.'], ['repite', 'Probar otra vez'], ['cualquiera', 'Ver todos los puertos']);
+  if (/'open'|open serial port|already open/.test(t)) return new Tropiezo('Otro programa está usando la placa', ['Cierra el que la tenga abierta: Arduino, PlatformIO, el cerebro u otra pestaña como esta.',
+    ...(/Linux/.test(navigator.userAgent) ? ['En Linux, tu usuario tiene que estar en el grupo dialout.'] : []), 'Si sigue igual, desenchúfala y vuelve a enchufarla.'], ['repite', 'Probar otra vez'], ['elige', 'Elegir otro puerto']);
+  if (/Failed to connect with the device/.test(t)) return new Tropiezo('La placa no entra en modo de grabación', ['Mantén pulsado el botón BOOT, por detrás de la placa, y pulsa aquí Probar otra vez. Suéltalo cuando empiecen a subir los números.', CABLE], ['repite', 'Probar otra vez'], ['elige', 'Elegir otro puerto']);
+  if (!puerto || /NetworkError|lost/.test(t)) return new Tropiezo('Se ha cortado la conexión', ['No se ha estropeado nada. Vuelve a enchufar el cable y repite.', CABLE], ['repite', 'Probar otra vez']);
+  return new Tropiezo('No ha salido bien', ['Desenchufa la placa, vuelve a enchufarla y prueba otra vez.', 'Si se repite, copia los detalles técnicos de abajo para pedir ayuda.'], ['repite', 'Probar otra vez']);
+}
+function tropieza(e) {
+  apunta(`Error: ${e instanceof Tropiezo ? e.message : e.stack ?? e}`);
+  const { message, consejos, botones = [] } = explica(e), a = $('aviso');
+  if (vista === 'grabando') muestra('inicio');
+  if (vista === 'conectando') muestra('red');
+  a.querySelector('h3').textContent = message;
+  a.querySelector('ul').replaceChildren(...consejos.map(c => Object.assign(document.createElement('li'), { textContent: c })));
+  a.querySelector('.fila').replaceChildren(...botones.map(([haz, t]) => {
+    const b = Object.assign(document.createElement('button'), { type: 'button', className: 'sueto', textContent: t });
+    b.dataset.haz = haz;
+    return b;
+  }));
+  $('pasos').querySelector(`[data-v=${vista}]`).before(a);
+  a.hidden = false;
+  a.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+// ------------------------------------------------------------------ los pasos
+let vista = '';
+function muestra(v, resumen) {
+  vista = v;
+  const vistas = todos('.vista'), esta = vistas.find(x => x.dataset.v === v), pasos = [...$('pasos').children], n = pasos.indexOf(esta.closest('li'));
+  const era = pasos.findIndex(p => p.hasAttribute('aria-current'));
+  for (const x of vistas) x.hidden = x !== esta;
+  pasos.forEach((p, k) => {
+    p.classList.toggle('hecho', k < n);
+    if (k >= n) p.querySelector('.resumen')?.remove();
+    if (k === n) p.setAttribute('aria-current', 'step'); else p.removeAttribute('aria-current');
+  });
+  if (n > 0 && resumen) {
+    pasos[n - 1].querySelector('.resumen')?.remove();
+    pasos[n - 1].append(Object.assign(document.createElement('p'), { className: 'resumen', textContent: resumen }));
+  }
+  $('aviso').hidden = true;
+  const conCarta = n === 1;
+  $('carta').hidden = !conCarta; $('pantalla').hidden = conCarta;
+  lectura(conCarta ? 'Así tiene que verse' : '', '');
+  if (era !== n && era >= 0) pasos[n].querySelector('h2').focus({ preventScroll: true });
+  alCambiarUniverso();
+  if (v === 'fin') espera(20000).then(() => vista === 'fin' && placa.di('!estado')).catch(() => {});  // la velocidad y la memoria, para los detalles
+}
+function lectura(b, t) { $('nombre').textContent = b; $('pulso').textContent = t; }
+
+let carta = 0;  // mientras dure el paso, que la carta no se quite sola de la placa
+async function revisa(resumen) {
+  clearInterval(carta);
+  carta = setInterval(() => placa?.viva && placa.di('!carta 120', '!carta').catch(() => {}), 50000);
+  await placa.seguro('!carta 120');
+  muestra('igual', resumen);
+}
+let paneles = 0;
+const MUDA = ['Pulsa el botón RST de la placa, por detrás, y después Reconectar.'];
+const haz = {
+  async instala({ elige, cualquiera }) {
+    if (!puerto || elige != null) await eligePuerto(cualquiera);
+    await placa?.cierra();
+    placa = null;
+    muestra('grabando');
+    progreso(0, 0);
+    escena.titulo();
+    addEventListener('beforeunload', avisaAlSalir);
+    try {
+      await graba(BAUDIOS).catch(e => {
+        if (!e.despacio) throw e;
+        apunta(`Error a ${BAUDIOS} baudios: ${e.message}. Repito a 115200.`);
+        return graba(115200);
+      });
+      progreso(1, 0);
+      fase('Grabado y comprobado. Encendiendo la placa.');
+      await despierta();
+    } finally { removeEventListener('beforeunload', avisaAlSalir); }
+    paneles = 0;
+    await revisa('Instalado y comprobado.');
+  },
+  async yaesta({ elige, cualquiera }) {
+    if (!puerto || elige != null) await eligePuerto(cualquiera);
+    lectura('Encendiendo la placa', '');
+    await despierta();
+    paneles = 0;
+    await revisa('Ya estaba instalado.');
+  },
+  async reconecta({ elige, cualquiera }) {
+    if (!puerto || elige != null) await eligePuerto(cualquiera);
+    await despierta();
+    if (/^(red|fin)$/.test(vista)) muestra(vista); else await revisa();
+  },
+  repite: () => haz[ultima]({}),
+  elige: () => haz[ultima]({ elige: true }),
+  cualquiera: () => haz[ultima]({ elige: true, cualquiera: true }),
+
+  revisa: () => revisa(),
+  igual: () => muestra('dedo'),
+  distinta: () => muestra('variantes'),
+  async arregla({ que, x }) {
+    const hecho = placa.cuando(/; giro \d, colores \d, /, 3000);
+    await placa.di(`!${que} ${placa[que === 'gira' ? 'giro' : 'colores'] ^ x}`);
+    if (!await hecho) throw new Tropiezo('La placa no contesta', MUDA, ['reconecta', 'Reconectar']);
+    await revisa();
+  },
+  async panel() {
+    if (++paneles > 2) throw new Tropiezo('No es ninguna de las dos pantallas que conozco', ['Pulsa el botón RST de la placa, por detrás, y mira si cambia algo.', 'Haz una foto de la pantalla, copia los detalles técnicos de abajo y pide ayuda con las dos cosas.']);
+    const saluda = placa.cuando(/^H id=/, 15000);
+    await placa.di('!panel');
+    if (!await saluda) throw new Tropiezo('La placa no contesta', MUDA, ['reconecta', 'Reconectar']);
+    await revisa();
+  },
+  acierta: () => sigue('Se ve y se toca bien.'),
+  sindedo: () => sigue('Se ve bien. No nota el dedo: se maneja con el botón BOOT.'),
+  async calibra() {
+    placa.cuando(/, táctil calibrado$/, 600000).then(async m => { if (m && vista === 'flechas') await revisa(), muestra('dedo'); }).catch(() => {});
+    await placa.di('!calibra');
+    muestra('flechas');
+    lectura('Mira la placa', 'cuatro flechas, una en cada esquina');
+  },
+  async dejalo() { await despierta(); await revisa(); muestra('dedo'); },
+
+  async wifi() {
+    const red = $('red').value, clave = $('clave').value, entre = s => `"${s.replace(/["\\]/g, '\\$&')}"`;
+    if (clave && clave.length < 8) throw new Tropiezo('Esa contraseña es corta', ['Las de las WiFi tienen al menos 8 letras. Si la red es abierta, déjala vacía.']);
+    muestra('conectando');
+    const acaba = placa.cuando(/^I (conectada a|portal abierto|sin WiFi: al encenderla)/, 75000);
+    await placa.di(`!wifi ${entre(red)} ${entre(clave)}`, `!wifi ${entre(red)} (clave de ${clave.length} letras)`);
+    const m = await acaba;
+    if (m?.[1] === 'conectada a') return muestra('fin', `Conectada a «${red}».`);
+    muestra('red');
+    if (placa.sinRadio) throw flojea(placa.sinRadio);
+    throw new Tropiezo(`No ha podido entrar en «${red}»`, ['Mira que el nombre y la contraseña estén bien escritos, con sus mayúsculas.', 'Tiene que ser una red de 2,4 GHz. Muchos router tienen dos, y la de 5 GHz no le sirve.', 'También puedes dejarlo para luego: la placa abre su propia WiFi, «Demiurgo», y se configura desde el móvil.']);
+  },
+  sinwifi: () => muestra('fin', 'Sin WiFi. Cuando quieras, la placa abre la suya, «Demiurgo», y se configura desde el móvil.'),
+
+  siguiente: () => placa.di('!siguiente'),
+  async escribe() { await placa.di(`DI "${$('frase').value.replace(/["\n]/g, "'")}" 8`); $('frase').value = ''; },
+  async copia(d, b) {
+    const t = diario.join('\n');
+    try { await navigator.clipboard.writeText(t); } catch {
+      const s = getSelection(); s.selectAllChildren($('diario')); document.execCommand('copy');
+    }
+    b.textContent = 'Copiado';
+    setTimeout(() => { b.textContent = 'Copiar'; }, 2000);
+  },
+};
+async function sigue(resumen) {  // la pantalla está bien: fuera la carta
+  clearInterval(carta);
+  await placa.seguro('!carta 0');
+  muestra('red', resumen);
+  if (placa.sinRadio) throw flojea(placa.sinRadio);
+}
+const avisaAlSalir = e => e.preventDefault();
+
+let ocupado = false, ultima = 'instala';
+async function atiende(b) {
+  if (ocupado && b.dataset.haz !== 'copia') return;
+  const yo = b.dataset.haz !== 'copia';
+  if (/^(instala|yaesta|reconecta)$/.test(b.dataset.haz)) ultima = b.dataset.haz;
+  if (yo) ocupado = true, document.body.classList.add('ocupado');
+  try { await haz[b.dataset.haz](b.dataset, b); } catch (e) { tropieza(e); } finally { if (yo) ocupado = false, document.body.classList.remove('ocupado'); }
+}
+document.addEventListener('click', e => { const b = e.target.closest('button[data-haz]'); if (b) atiende(b); });
+document.addEventListener('submit', e => { e.preventDefault(); atiende(e.target); });
+$('ver').addEventListener('change', () => { $('clave').type = $('ver').checked ? 'text' : 'password'; });
+
+// ------------------------------------------------------------------ la pantalla de la página
+// El mismo motor que se está grabando, compilado para el navegador. Si no arranca, da igual.
+const universos = JSON.parse($('universos').textContent);
+class Mundo {
+  static async nuevo(bytes, w, h) {
+    const m = new Mundo;
+    m.e = (await WebAssembly.instantiate(bytes, {})).instance.exports;
+    if (!m.e.iniciar(w, h, 400, Math.random() * 2 ** 32 >>> 0)) throw new Error('no cabe');
+    Object.assign(m, { w, h, buzon: m.e.buzon() });
+    const d = new Date;
+    m.e.hora(d.getHours(), d.getMinutes(), d.getSeconds());
+    return m;
+  }
+  linea(s) { const b = new TextEncoder().encode(s); new Uint8Array(this.e.memory.buffer).set(b, this.buzon); this.e.linea(b.length); }
+  pinta(ctx) { ctx.putImageData(new ImageData(new Uint8ClampedArray(this.e.memory.buffer, this.e.pinta(), this.w * this.h * 4), this.w, this.h), 0, 0); }
+}
+const escena = {
+  mundo: null, pendientes: [], objetivo: 0, caidos: 0, lloviendo: false,
+  async enciende() {
+    this.mundo = await Mundo.nuevo(await desempaqueta($('motor')), 320, 240);
+    this.titulo();
+    const lienzo = $('pantalla'), ctx = lienzo.getContext('2d'), halo = $('halo').getContext('2d');
+    const quieto = matchMedia('(prefers-reduced-motion:reduce)');  // entonces, una foto cada dos segundos
+    let antes = 0, resto = 0, van = 0;
+    const cuadro = ahora => {
+      if (quieto.matches) setTimeout(() => requestAnimationFrame(cuadro), 2000); else requestAnimationFrame(cuadro);
+      resto = Math.min(resto + (ahora - antes) * 0.032, quieto.matches ? 64 : 4);
+      antes = ahora;
+      if (resto < 1) return;
+      for (; resto >= 1; resto--) this.paso();
+      if (!lienzo.hidden) this.mundo.pinta(ctx);
+      if (quieto.matches || !(van++ % 4)) halo.drawImage(lienzo.hidden ? imagen : lienzo, 0, 0, 32, 24);  // difuminarlo cuesta
+    };
+    const imagen = new Image;
+    imagen.src = getComputedStyle(document.documentElement).getPropertyValue('--dibujo').slice(4, -1).replace(/["\\]/g, '');
+    await imagen.decode().catch(() => {});
+    requestAnimationFrame(cuadro);
+  },
+  recita(t) { this.pendientes = t.trim().split('\n'); },
+  titulo() { this.lloviendo = false; this.recita('UNIVERSO ""\nCIELO #020208 #07060f #0d0a18 estrellas=40\nGRAVEDAD no\nPINTA oro texto "DEMIURGO" 50 45 17'); },
+  // Mientras se graba, las letras se deshacen y la arena sube hasta donde va la grabación, a capas.
+  llueve() {
+    this.recita(['#5c2418,#6d2f1f', '#a34a27,#b5562d', '#d07f33,#dd8f3f', '#f0b81a,#f8d04a', '#fbe7a8,#fff3cf'].map((c, k) => `ELEMENTO capa${k} polvo c=${c} luz=${1 + k / 2}`).join('\n') + '\nGRAVEDAD abajo\nLUZ 100');
+    this.objetivo = this.caidos = 0;
+    this.lloviendo = true;
+  },
+  paso() {
+    const m = this.mundo;
+    for (let n = 0; n < 12 && this.pendientes.length; n++) m.linea(this.pendientes.shift());
+    if (this.lloviendo) for (let n = 0; n < 14 && this.caidos < this.objetivo; n++, this.caidos += 1 / 5400) {
+      const x = Math.random() * 99;
+      m.linea(`PINTA capa${Math.min(4, Math.floor(this.caidos * 5))} rect ${x.toFixed(1)} 0 ${(x + 1).toFixed(1)} 1`);
+    }
+    m.e.paso(1);
+  },
+};
+// Al final, enseña lo mismo que la placa.
+let enMarcha = '';
+function alCambiarUniverso() {
+  if (vista !== 'fin') return;
+  lectura(placa.nombre || (placa.viva ? 'Arrancando' : ''), placa.nombre && placa.viva ? 'en marcha en tu placa' : '');
+  if (universos[placa.universo] && enMarcha !== placa.universo) escena.lloviendo = false, escena.recita(universos[enMarcha = placa.universo]);
+}
+
+function trazaPistas() {
+  const W = document.body.clientWidth, H = 3000;  // más de lo que mide la página: así no se mueven al cambiar de paso
+  let s = 11, d = '', vias = '';
+  const azar = n => (s = (s * 16807) % 2147483647) % n;
+  for (let k = 0; k < H / 95; k++) {
+    const n = 2 + azar(6), sentido = azar(2) ? 1 : -1, p = [[azar(W), azar(H)]];
+    let a = azar(4) * 2;
+    for (let q = 0; q < 3 + azar(3); q++) {
+      const l = 50 + azar(230), [x, y] = p.at(-1);
+      p.push([x + Math.cos(a * Math.PI / 4) * l, y + Math.sin(a * Math.PI / 4) * l]);
+      a += q % 2 ? -sentido : sentido;
+    }
+    for (let i = 0; i < n; i++) {
+      const o = (i - n / 2) * 13, pts = p.map((_, j) => {
+        const u = (a, b) => { const x = p[b][0] - p[a][0], y = p[b][1] - p[a][1], l = Math.hypot(x, y); return [-y / l, x / l]; };
+        const n1 = u(Math.max(j - 1, 0), Math.max(j, 1)), n2 = u(Math.min(j, p.length - 2), Math.min(j + 1, p.length - 1)), m = o / (1 + n1[0] * n2[0] + n1[1] * n2[1]);
+        return [p[j][0] + (n1[0] + n2[0]) * m, p[j][1] + (n1[1] + n2[1]) * m];
+      });
+      d += 'M' + pts.map(q => q.map(v => v.toFixed(1)).join(' ')).join('L');
+      for (const q of [pts[0], pts.at(-1)]) vias += `<circle cx="${q[0].toFixed(1)}" cy="${q[1].toFixed(1)}" r="5"/>`;
+    }
+  }
+  $('pistas').innerHTML = `<svg width="${W}" height="${H}"><path d="${d}"/>${vias}</svg>`;
+}
+let trazado = 0;
+new ResizeObserver(() => { const w = document.body.clientWidth; if (Math.abs(w - trazado) > 40) trazado = w, trazaPistas(); }).observe(document.body);
+
+const sirve = navigator.serial && !/Android/.test(navigator.userAgent) && document.featurePolicy?.allowsFeature('serial') !== false;
+muestra(sirve ? 'inicio' : 'no-vale');
+escena.enciende().catch(e => apunta(`Sin animación: ${e.message}`));
+</script>
+</body>
+</html>

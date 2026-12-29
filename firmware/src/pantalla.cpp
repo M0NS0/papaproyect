@@ -8,16 +8,11 @@
 
 constexpr int FILAS = 4;  // por franja; múltiplo de 4
 
-#if defined(EMULADOR)
-// En el emulador no hay pantalla: se pinta igual y se tira. El dedo llega con !dedo.
-struct Pantalla {
-  int width() { return 320; }
-  int height() { return 240; }
-};
-#else
 #define LGFX_USE_V1
 #include <LovyanGFX.hpp>
-#if defined(PANEL)
+#if defined(PANTALLA_CYD)
+#include "amarilla.h"
+#elif defined(PANEL)
 #ifndef PANEL_X
 #define PANEL_X 0
 #endif
@@ -103,8 +98,8 @@ class Pantalla : public lgfx::LGFX_Device {
 #define LGFX_AUTODETECT
 #include <LGFX_AUTODETECT.hpp>
 typedef LGFX Pantalla;
+#define RECONOCE_SOLA 1
 #endif
-#endif  // EMULADOR
 
 static Pantalla lcd;
 static uint16_t* franja[2];
@@ -114,12 +109,14 @@ volatile float fps = 0;
 TaskHandle_t tareaPincel = nullptr;
 
 // Lo que otras tareas le piden al pincel; se atiende entre fotogramas.
-static volatile bool quiereFoto = false, quiereCalibrar = false;
+static volatile bool quiereFoto = false, quiereCalibrar = false, quiereAspecto = false;
 static volatile int quiereBrillo = -1;
 static volatile uint32_t dedo = 0;  // pulsa | x << 12 | y
+static volatile uint32_t cartaHasta = 0;  // la carta de ajuste, hasta cuándo; 0 = no está
 
 void ponBrillo(int porCiento) { quiereBrillo = constrain(porCiento, 0, 100) * 255 / 100; }
 void calibraTactil() { quiereCalibrar = true; }
+bool calibrando() { return quiereCalibrar; }
 void pideFoto() { quiereFoto = true; }
 Dedo miraDedo() {
   const uint32_t d = dedo;
@@ -128,7 +125,6 @@ Dedo miraDedo() {
 
 // ---------------------------------------------------------------- inclinación
 // Un acelerómetro MPU6050, 6500 o 6886, que comparte bus con el táctil en las M5Stack.
-#if !defined(EMULADOR)
 static int imuPuerto = 1, imuDir = 0;
 static volatile float gravX = 0, gravY = 1;
 static constexpr uint32_t IMU_HZ = 400000;
@@ -139,7 +135,7 @@ static void buscaInclinacion() {
   int sda = -1, scl = -1;
 #if defined(INCLINA_SDA)
   sda = INCLINA_SDA, scl = INCLINA_SCL;
-#elif !defined(PANEL)
+#elif defined(RECONOCE_SOLA)
   switch (lcd.getBoard()) {
     case lgfx::board_M5Stack:
     case lgfx::board_M5StackCore2:
@@ -177,16 +173,17 @@ bool miraInclinacion(float& gx, float& gy) {
   gx = gravX, gy = gravY;
   return imuDir != 0;
 }
-#else
-bool miraInclinacion(float&, float&) { return false; }
-#endif
 
 // ---------------------------------------------------------------- el led de detrás
 // Las placas amarillas llevan un led de color: lo tiñe la luz media del universo.
 #ifdef LED_R
+static int patillaLed[3] = {LED_R, LED_G, LED_B};  // -1: no se puede usar
 static uint32_t suma[3], muestras;
+
 static void enciendeLed() {
-  for (int p : {LED_R, LED_G, LED_B}) ledcAttach(p, 5000, 8);
+  for (int& p : patillaLed)
+    if (!patillaLibre(p)) p = -1;
+    else if (ledcAttach(p, 5000, 8)) ledcWrite(p, LED_INVERTIDO ? 256 : 0);
 }
 static void probetaLed(const uint16_t* f, int n) {
   for (int k = 0; k < n; k += 61) {
@@ -197,15 +194,15 @@ static void probetaLed(const uint16_t* f, int n) {
 }
 static void pintaLed() {
   static float c[3];
-  const int pin[3] = {LED_R, LED_G, LED_B};
-  for (int k = 0; k < 3; k++) {
-    const float v = (float)suma[k] / (muestras ? muestras : 1);
-    c[k] += (v - c[k]) * 0.12f;
-    const int d = (int)(c[k] * c[k] / 900.0f);  // muy tenue: es un led que deslumbra
-    ledcWrite(pin[k], LED_INVERTIDO ? 255 - min(d, 255) : min(d, 255));
-    suma[k] = 0;
-  }
+  float luz[3];
+  for (int k = 0; k < 3; k++) luz[k] = (float)suma[k] / (muestras ? muestras : 1), suma[k] = 0;
   muestras = 0;
+  if (patillaLed[1] < 0) luz[2] = max(luz[2], luz[1] - luz[0]);  // sin verde, lo frío se ve azul
+  for (int k = 0; k < 3; k++) {
+    c[k] += (luz[k] - c[k]) * 0.12f;
+    const int d = min((int)(c[k] * c[k] / 900.0f), 256);  // muy tenue: es un led que deslumbra
+    if (patillaLed[k] >= 0) ledcWrite(patillaLed[k], LED_INVERTIDO ? 256 - d : d);
+  }
 }
 #endif
 
@@ -245,11 +242,102 @@ static bool filasFoto(int y, int n, const uint16_t* f) {
   return true;
 }
 
+// ---------------------------------------------------------------- aspecto
+static int giroPropio = 0;        // la postura que tendría sin tocar nada
+static bool ordenPropio = false;  // cómo coloca el rojo y el azul
+
+int giroActual() { return ajustes.giro < 0 ? giroPropio : ajustes.giro; }
+
+// Todo esto lo hace el pincel entre fotogramas: sus órdenes van por el mismo cable que la imagen.
+static void aplicaAspecto() {
+  quiereAspecto = false;
+  auto c = lcd.getPanel()->config();
+  c.rgb_order = ordenPropio != ((ajustes.colores & 2) != 0);
+  lcd.getPanel()->config(c);
+  lcd.setRotation(giroActual());
+  lcd.invertDisplay(ajustes.colores & 1);
+}
+void cambiaColores(int c) {
+  ajustes.colores = (c < 0 ? ajustes.colores + 1 : c) & 3;
+  guardaAjustes();
+  quiereAspecto = true;
+}
+// Sin decir cuál, la siguiente que no la cambie de apaisada a vertical, que obliga a empezar de cero.
+void giraPantalla(int g) {
+  const int era = giroActual();
+  const bool cuadrada = pantallaAncho == pantallaAlto;
+  ajustes.giro = (g < 0 ? era + (cuadrada ? 1 : 2) : g) & 7;
+  guardaAjustes();
+  if (!cuadrada && ((era ^ ajustes.giro) & 1)) ESP.restart();
+  quiereAspecto = true;
+}
+static void calibra() {
+  lcd.fillScreen(TFT_BLACK);
+  lcd.setFont(&fonts::Font2);
+  lcd.setTextDatum(lgfx::middle_center);
+  lcd.setTextColor(TFT_WHITE);
+  lcd.drawString("Toca las puntas de las flechas", lcd.width() / 2, lcd.height() / 2 - 10);
+  lcd.drawString("(si no responde, pulsa RST)", lcd.width() / 2, lcd.height() / 2 + 10);
+  lcd.calibrateTouch(ajustes.tactil, TFT_WHITE, TFT_BLACK, 20);
+  ajustes.calibrado = true;
+  guardaAjustes();
+  if (cartaHasta) ponCarta(30);  // para ver dónde cae ahora el dedo
+}
+
+// Lo que han pedido las otras tareas. Dice si hay que volver a pintar.
+static bool atiendeEncargos() {
+  const bool cambia = quiereAspecto || quiereCalibrar;
+  if (quiereBrillo >= 0) lcd.setBrightness(quiereBrillo), quiereBrillo = -1;
+  if (quiereAspecto) aplicaAspecto();
+  if (quiereCalibrar && hayTactil) calibra();
+  quiereCalibrar = false;
+  return cambia;
+}
+
+// ---------------------------------------------------------------- carta de ajuste
+// Bajo un mismo nombre se venden pantallas distintas. La carta dice cómo tendría que verse, y
+// mientras está puesta, el botón cambia lo que falle (main.cpp). Se quita sola.
+void ponCarta(int segundos) { cartaHasta = segundos > 0 ? (millis() + segundos * 1000) | 1 : 0; }
+bool enCarta() { return cartaHasta != 0; }
+
+static void pintaCarta() {
+  const int w = lcd.width(), h = lcd.height(), m = w / 2, ancho = w / 4, y = h * 2 / 7;
+  const struct { int color, letra; const char* nombre; } CUADRO[] = {{TFT_RED, TFT_WHITE, "ROJO"}, {TFT_GREEN, TFT_BLACK, "VERDE"}, {TFT_BLUE, TFT_WHITE, "AZUL"}};
+  const char* const LETRERO[] = {"Letras blancas y fondo negro", "BOOT corto: otros colores", "BOOT 1 segundo: otra postura", "BOOT 3 segundos: calibrar el dedo",
+                                 "Si se ve bien, espera"};
+  lcd.fillScreen(TFT_BLACK);
+  lcd.drawRect(0, 0, w, h, TFT_WHITE);
+  lcd.fillTriangle(m, h / 14, m - 14, h / 14 + 18, m + 14, h / 14 + 18, TFT_WHITE);
+  lcd.setFont(&fonts::Font2);
+  lcd.setTextDatum(lgfx::top_center);
+  lcd.setTextColor(TFT_WHITE);
+  lcd.drawString("ARRIBA", m, h / 14 + 22);
+  for (int k = 0; k < 3; k++) {
+    const int x = m + (k - 1) * ancho;
+    lcd.fillRect(x - ancho / 2 + 3, y, ancho - 6, h / 5, CUADRO[k].color);
+    lcd.setTextColor(CUADRO[k].letra);
+    lcd.drawString(CUADRO[k].nombre, x, y + h / 10 - 8);
+  }
+  lcd.setTextColor(TFT_WHITE);
+  for (int k = 0; k < 5; k++) lcd.drawString(LETRERO[k], m, y + h / 5 + 8 + k * 19);
+}
+static void ensenaCarta() {
+  dedo = 0;
+  for (bool pinta = true; cartaHasta; vTaskDelay(pdMS_TO_TICKS(15))) {
+    if (atiendeEncargos()) pinta = true;
+    if (pinta) pintaCarta(), pinta = false;
+    int32_t x, y;
+    const int32_t queda = cartaHasta - millis();
+    if (hayTactil && lcd.getTouch(&x, &y)) {
+      lcd.fillCircle(x, y, 3, TFT_YELLOW);
+      if (queda < 8000) ponCarta(8);
+    } else if (queda <= 0) cartaHasta = 0;
+  }
+}
+
 // ---------------------------------------------------------------- pincel
 static inline void mandaFranja(uint16_t* f, int filas) {
-#if !defined(EMULADOR)
   lcd.writePixelsDMA((const lgfx::swap565_t*)f, pantallaAncho * filas);
-#endif
 }
 
 static void pincel(void*) {
@@ -257,13 +345,12 @@ static void pincel(void*) {
   int k = 0;
   uint32_t antes = micros();
   for (;;) {
+    if (cartaHasta) ensenaCarta(), antes = micros();
     const bool foto = quiereFoto;
     if (foto) empiezaFoto();
     bool posando = foto;
-#if !defined(EMULADOR)
     lcd.startWrite();
     lcd.setAddrWindow(0, 0, pantallaAncho, pantallaAlto);
-#endif
     for (int y = 0; y < h; y += alto) {
       uint16_t* const f = franja[k ^= 1];
       const int n = min(alto, h - y);
@@ -282,16 +369,13 @@ static void pincel(void*) {
         }
       mandaFranja(f, n * escala);
     }
-#if !defined(EMULADOR)
     lcd.endWrite();
-#endif
     if (foto) {
       quiereFoto = false;
       if (posando) diceFila("F fin\n", 6);
     }
 
     // Entre fotogramas: dedo, inclinación y encargos.
-#if !defined(EMULADOR)
     static int sueltos = 0;
     int32_t tx, ty;
     if (hayTactil && lcd.getTouch(&tx, &ty)) {
@@ -301,20 +385,7 @@ static void pincel(void*) {
       dedo = dedo & 0x7FFFFFFFu;
     }
     leeInclinacion();
-    if (quiereBrillo >= 0) {
-      lcd.setBrightness(quiereBrillo);
-      quiereBrillo = -1;
-    }
-    if (quiereCalibrar) {
-      quiereCalibrar = false;
-      lcd.fillScreen(TFT_BLACK);
-      lcd.setTextDatum(lgfx::middle_center);
-      lcd.drawString("Toca las puntas de las flechas", pantallaAncho / 2, pantallaAlto / 2);
-      lcd.calibrateTouch(ajustes.tactil, TFT_WHITE, TFT_BLACK, 20);
-      ajustes.calibrado = true;
-      guardaAjustes();
-    }
-#endif
+    atiendeEncargos();
 #ifdef LED_R
     pintaLed();
 #endif
@@ -353,29 +424,72 @@ static bool creaMotor() {
   return false;
 }
 
-bool enciendePantalla() {
-#if !defined(EMULADOR)
+static char comoEs[80];
+const char* cuentaPantalla() { return comoEs; }
+static void miraComoEs() {
+#if defined(PANTALLA_CYD)
+  const char* const NOMBRE[] = {"", "ILI9341", "ST7789"};
+  int n = snprintf(comoEs, sizeof comoEs, "%s%s, ", NOMBRE[lcd.cual], lcd.mandada ? " a la fuerza" : "");
+  if (lcd.id == CALLA) snprintf(comoEs + n, sizeof comoEs - n, "no contesta");
+  else snprintf(comoEs + n, sizeof comoEs - n, "contesta %06x y %06x", (unsigned)(__builtin_bswap32(lcd.id) >> 8), (unsigned)(__builtin_bswap32(lcd.estado) >> 8));
+#elif defined(PANEL)
+  snprintf(comoEs, sizeof comoEs, "la del perfil");
+#else
+  snprintf(comoEs, sizeof comoEs, "la que ha reconocido LovyanGFX (%d)", (int)lcd.getBoard());
+#endif
+}
+void cambiaPanel(int p) {
+#if defined(PANTALLA_CYD)
+  ajustes.panel = p < 0 ? P_ILI9341 + P_ST7789 - lcd.cual : p % 3;
+  ajustes.calibrado = false;
+  guardaAjustes();
+  ESP.restart();
+#endif
+}
+
+#if defined(EMULADOR)
+void cuentaCristal(int mira) {
+  if (mira >= 0) {
+    cristal.mira = mira, quiereAspecto = true;  // y que lo vuelva a pintar
+    return;
+  }
+  dice("M despierta=%d encendida=%d prisas=%d", cristal.despierta, cristal.encendida, cristal.conPrisas);
+  for (int y = 0; y < Cristal::ALTO; y++) {
+    char b[4 * Cristal::ANCHO + 1];
+    for (int x = 0; x < Cristal::ANCHO; x++) snprintf(b + 4 * x, 5, "%04x", cristal.visto[y][x]);
+    dice("m %d %s", y, b);
+  }
+}
+void tocaCristal(int x, int y, int ms) { toqueX = x, toqueY = y, toqueHasta = millis() + ms; }
+#endif
+
+// Devuelve qué ha fallado, o nada si todo va bien.
+const char* enciendePantalla() {
+#if defined(PANTALLA_CYD)
+  lcd.mandada = ajustes.panel;
+#endif
   lcd.init();
-  if (ajustes.giro >= 0) lcd.setRotation(ajustes.giro);
-  else if (lcd.width() < lcd.height()) lcd.setRotation(1);
+  if (!lcd.width()) return "no reconozco la pantalla de esta placa; mira los perfiles de platformio.ini";
+  miraComoEs();
+  giroPropio = lcd.width() < lcd.height() ? 1 : lcd.getRotation();
+  ordenPropio = lcd.getPanel()->config().rgb_order;
+  aplicaAspecto();
   lcd.fillScreen(TFT_BLACK);
   lcd.setBrightness(ajustes.brillo * 255 / 100);
   hayTactil = lcd.touch() != nullptr;
   if (hayTactil && ajustes.calibrado) lcd.setTouchCalibrate(ajustes.tactil);
-#endif
   pantallaAncho = lcd.width();
   pantallaAlto = lcd.height();
 #if defined(PANEL_REDONDO) && PANEL_REDONDO
   universo.redonda = true;
 #endif
-  if (!creaMotor()) return false;
+  const char* const POCA = "no hay memoria para el universo en esta placa";
+  if (!creaMotor()) return POCA;
   for (auto& f : franja)
-    if (!(f = (uint16_t*)heap_caps_malloc(pantallaAncho * FILAS * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL))) return false;
-#if !defined(EMULADOR)
+    if (!(f = (uint16_t*)heap_caps_malloc(pantallaAncho * FILAS * 2, MALLOC_CAP_DMA | MALLOC_CAP_INTERNAL))) return POCA;
   buscaInclinacion();
-#endif
 #ifdef LED_R
   enciendeLed();
 #endif
-  return xTaskCreatePinnedToCore(pincel, "pincel", 4096, nullptr, 1, &tareaPincel, 0) == pdPASS;
+  return xTaskCreatePinnedToCore(pincel, "pincel", 4096, nullptr, 1, &tareaPincel, 0) == pdPASS ? nullptr : POCA;
 }

@@ -5,7 +5,8 @@
 //                                  ⇅
 //                               Claude
 //
-// Se ajusta con cerebro/.env (mira .env.ejemplo). Se arranca con «npm start».
+// Se ajusta con cerebro/.env (mira .env.ejemplo). Se arranca con «npm start», o con «npm run cable»
+// si la placa va por USB.
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -24,7 +25,8 @@ const numero = (v, si) => { const n = parseFloat(String(v ?? '').replace(',', '.
 const MODELO = E.MODELO || 'claude-opus-5-6', ESFUERZO = E.ESFUERZO || 'medium';
 const PRESUPUESTO = numero(E.PRESUPUESTO_DIA, 1), CADA = numero(E.CADA_MINUTOS, 3);
 const PUERTO = numero(E.PUERTO, 7777), PUERTO_PLACAS = numero(E.PUERTO_PLACAS, 7778), PUERTO_VOZ = numero(E.PUERTO_VOZ, 7779);
-const SOLO_AQUI = E.SOLO_AQUI === '1';
+const SOLO_AQUI = E.SOLO_AQUI === '1', [, , haz, puertoCable] = process.argv;
+const CABLE = haz === 'cable' ? puertoCable || 'auto' : E.SERIE;
 if (!['low', 'medium', 'high', 'xhigh', 'max'].includes(ESFUERZO)) {
   console.error('ESFUERZO puede ser low, medium, high, xhigh o max.');
   process.exit(1);
@@ -203,13 +205,13 @@ web.on('error', e => {
 web.listen(PUERTO, SOLO_AQUI ? '127.0.0.1' : '0.0.0.0', async () => {
   const puerto = web.address().port;
   esperaPlacas({ puerto: PUERTO_PLACAS, puertoVoz: PUERTO_VOZ, soloAqui: SOLO_AQUI, alLlegar, cuenta });
-  if (E.SERIE) for (const ruta of E.SERIE.split(',')) vigilaCable({ ruta: ruta.trim(), alLlegar, cuenta });
+  if (CABLE) for (const ruta of CABLE.split(',')) vigilaCable({ ruta: ruta.trim(), alLlegar, cuenta });
   const ips = SOLO_AQUI ? [] : Object.values(os.networkInterfaces()).flat().filter(i => i.family === 'IPv4' && !i.internal && esDeCasa(i.address)).map(i => i.address);
   cuenta(`Demiurgo\n  Página  http://localhost:${puerto}${ips.map(ip => `\n          http://${ip}:${puerto}  (desde el móvil, en la misma WiFi)`).join('')}`);
   await mente.despierta();
   cuenta(mente.lista ? `  Mente   ${MODELO}, hasta ${PRESUPUESTO.toFixed(2)} $ al día; hoy van ${memoria.gastado().toFixed(3)} $` : `  Mente   ninguna. ${mente.motivo}\n          Todo lo demás funciona: los universos de la memoria y tus propias leyes.`);
-  cuenta(`  Placas  las espero por WiFi en el puerto ${PUERTO_PLACAS}${E.SERIE ? ` y por ${E.SERIE}` : ''}`);
-  if (!E.SERIE) for (const c of await cablesPosibles()) cuenta(`          Hay algo por USB en ${c.ruta} (${c.chip}). Si es la placa: SERIE=${c.ruta} npm start`);
+  cuenta(`  Placas  las espero por WiFi en el puerto ${PUERTO_PLACAS}${CABLE ? ` y por el cable (${CABLE})` : ''}`);
+  if (!CABLE) for (const c of await cablesPosibles()) cuenta(`          Hay algo por USB en ${c.ruta} (${c.chip}). Si es la placa, para usar el cable: npm run cable ${c.ruta}`);
   setInterval(() => { for (const d of directores.values()) d.late(); }, 1000);
   setInterval(async () => {
     if (mente.lista || !await mente.despierta()) return;

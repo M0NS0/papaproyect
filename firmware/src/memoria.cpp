@@ -8,7 +8,7 @@
 #include <bitset>
 #include "universos.h"  // generado por herramientas/datos.py
 
-Ajustes ajustes = {"", "", "", -1, 100, 60, false, {0}};
+Ajustes ajustes = {"", "", "", -1, 0, 0, 0, 100, 60, false, {0}};
 static Preferences cajon;
 
 void abreAjustes() {
@@ -26,9 +26,11 @@ static int nGuardados = 0;
 static char actual[32] = "";      // el universo que cargó la placa ("" = lo dictó alguien)
 static const char* rollo = nullptr;  // de fábrica: lo que queda por dictar
 static File libro;                // guardado: lo mismo, desde la flash
-static File cuaderno;             // el que se está guardando
+// El que se está guardando espera en RAM hasta el final: mientras graba la flash, el chip no
+// atiende al cable, y lo que siguiera llegando se perdería.
+static char* cuaderno = nullptr;
 static char cuadernoId[32];
-static int cuadernoBytes = 0;     // LittleFS no actualiza size() hasta cerrar el archivo
+static int cuadernoBytes = 0;
 static std::bitset<N_DE_FABRICA + MAX_GUARDADOS> vistos;  // los que han salido ya en esta ronda
 static int ultimo = 0;
 uint32_t dictado = 0;
@@ -60,6 +62,7 @@ static void cuentaDisco() {
   while (nGuardados < MAX_GUARDADOS && nombreGuardado(nGuardados, b)) nGuardados++;
 }
 void abreMemoria() {
+  esp_log_level_set("esp_littlefs", ESP_LOG_NONE);  // la primera vez se queja de que está sin formatear
   hayDisco = LittleFS.begin(true);
   if (!hayDisco) return;
   LittleFS.mkdir("/u");
@@ -151,28 +154,33 @@ void cuentaUniversos() {
   for (int k = 0; k < nGuardados && nombreGuardado(k, b); k++) dice("I guardado: %s", b);
 }
 
-bool guardando() { return cuadernoId[0] != 0; }
+bool guardando() { return cuaderno; }
+void dejaGuardar() { free(cuaderno), cuaderno = nullptr; }
 bool empiezaGuardar(const char* pedido) {
-  if (!hayDisco || !limpiaId(pedido, cuadernoId)) return cuadernoId[0] = 0, false;
-  if (nGuardados >= MAX_GUARDADOS && !LittleFS.exists(ruta(cuadernoId))) return cuadernoId[0] = 0, false;
-  cuaderno = LittleFS.open("/borrador", "w");
+  dejaGuardar();
+  if (!hayDisco || !limpiaId(pedido, cuadernoId)) return false;
+  if (nGuardados >= MAX_GUARDADOS && !LittleFS.exists(ruta(cuadernoId))) return false;
   cuadernoBytes = 0;
-  if (!cuaderno) cuadernoId[0] = 0;
-  return guardando();
+  return cuaderno = (char*)malloc(MAX_BYTES);
 }
 void guardaLinea(const char* s) {
-  if (cuaderno && cuadernoBytes <= MAX_BYTES) cuadernoBytes += cuaderno.println(s);
+  const int n = strlen(s);
+  if (cuadernoBytes + n >= MAX_BYTES) cuadernoBytes = MAX_BYTES;  // no cabe: al acabar se dirá
+  else memcpy(cuaderno + cuadernoBytes, s, n), cuadernoBytes += n, cuaderno[cuadernoBytes++] = '\n';
 }
 bool terminaGuardar() {
   if (!guardando()) return false;
-  bool bien = cuaderno && cuadernoBytes > 8 && cuadernoBytes <= MAX_BYTES;
-  cuaderno.close();
+  bool bien = cuadernoBytes > 8 && cuadernoBytes < MAX_BYTES;
+  if (bien) {
+    File f = LittleFS.open("/borrador", "w");
+    bien = f && f.write((const uint8_t*)cuaderno, cuadernoBytes) == (size_t)cuadernoBytes;
+  }
+  dejaGuardar();
   if (bien) {
     suelta(cuadernoId);
     LittleFS.remove(ruta(cuadernoId));
     bien = LittleFS.rename("/borrador", ruta(cuadernoId));
   }
-  cuadernoId[0] = 0;
   cuentaDisco();
   return bien;
 }

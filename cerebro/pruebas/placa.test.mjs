@@ -17,23 +17,26 @@ const BUILD = process.env.BUILD || path.join(import.meta.dirname, '../../firmwar
 const NUCLEO = process.env.PLATFORMIO_CORE_DIR || path.join(os.homedir(), '.platformio');
 
 // El cerebro cree hablar con un puerto serie. Aquí en medio se arranca QEMU cada vez que llama, y
-// se oye todo. El emulador tiene dos manías que le pasan con cualquier programa, hasta con uno
-// vacío: a veces tropieza con la flash («Cache error»), y se cae si le llega algo por el puerto
-// serie nada más encender. Lo primero se arregla apagándolo: el cerebro vuelve a llamar solo, como
-// cuando alguien desenchufa la placa. Lo segundo, guardando lo que llegue hasta que salude.
+// se oye todo. El emulador tiene cuatro manías que le pasan con cualquier programa, hasta con uno
+// vacío. Es más lento que la placa, y el perro guardián salta sin motivo: va desactivado. A veces
+// se cae al despertar el segundo núcleo, y al reiniciarse por su cuenta se le suele parar el reloj:
+// se apaga, y el cerebro vuelve a llamar solo, como cuando alguien desenchufa la placa. Y se cae si
+// le llega algo por el puerto serie nada más encender: lo que llegue se guarda hasta que salude.
+// Una caída después del saludo es un fallo.
 // Si se le pide, la flash conserva lo que se guarde en ella de un arranque al siguiente.
 async function placaEmulada(t, conserva) {
   const flash = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'placa-')), 'flash.bin'), imagen = Buffer.alloc(4 << 20, 0xff);
   for (const [donde, que] of [[0x1000, BUILD + '/bootloader.bin'], [0x8000, BUILD + '/partitions.bin'],
     [0xe000, NUCLEO + '/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin'], [0x10000, BUILD + '/firmware.bin']]) fs.readFileSync(que).copy(imagen, donde);
-  const p = { oido: '', arranques: 0 };
+  const p = { oido: '', arranques: 0, caidas: 0 };
   let qemu;
   const datos = path.join(path.dirname(path.dirname(fs.realpathSync(QEMU))), 'share/qemu');
   const puente = net.createServer(async cerebro => {
     cerebro.on('error', () => {});
     qemu?.kill('SIGKILL');
     if (!conserva || !p.arranques) fs.writeFileSync(flash, imagen);  // de fábrica
-    const puerto = await puertoLibre(), mio = qemu = spawn(QEMU, ['-nographic', '-machine', 'esp32', '-monitor', 'none', '-drive', `file=${flash},if=mtd,format=raw`,
+    const puerto = await puertoLibre(), mio = qemu = spawn(QEMU, ['-nographic', '-machine', 'esp32', '-monitor', 'none',
+      '-global', 'driver=timer.esp32.timg,property=wdt_disable,value=true', '-drive', `file=${flash},if=mtd,format=raw`,
       '-serial', `tcp:127.0.0.1:${puerto},server=on,wait=on`, ...(fs.existsSync(datos) ? ['-L', datos] : [])], { stdio: 'ignore' });
     p.arranques++;
     mio.on('exit', () => cerebro.destroy());
@@ -49,7 +52,8 @@ async function placaEmulada(t, conserva) {
       cerebro.write(d);
       arranque = (arranque + d.toString('latin1')).slice(-4000);
       if (antes && /^H id=/m.test(arranque)) antes.forEach(x => s.write(x)), antes = null;
-      if (/Guru Meditation[^\n]*Cache error/.test(arranque)) mio.kill('SIGKILL');
+      if (/Guru Meditation|assert failed|Stack canary/.test(arranque)) antes || p.caidas++, mio.kill('SIGKILL');
+      if (arranque.includes('SW_CPU_RESET')) mio.kill('SIGKILL');
     });
     cerebro.on('data', d => antes ? antes.push(d) : s.write(d));
     cerebro.on('close', () => mio.kill('SIGKILL'));
@@ -122,7 +126,7 @@ test('una petición recorre todo el camino, hasta el chip y de vuelta', COMO, as
   t.diagnostic(`el siguiente es ${m.leyes[0].t}`);
   const foto = await fetch(`${c.url}/api/foto?id=${id}`);
   assert.equal(foto.headers.get('content-type'), 'image/png');
-  assert.ok(!/Guru Meditation(?![^\n]*Cache error)|assert failed|Stack canary/.test(placa.oido));
+  assert.equal(placa.caidas, 0);
 });
 
 test('y también sin cable, por la red', COMO, async t => {
@@ -152,6 +156,11 @@ test('y también sin cable, por la red', COMO, async t => {
 
   // El cerebro se cierra de golpe: la placa se entera y sigue a su aire.
   c.proceso.kill('SIGKILL');
-  await hasta('que la placa vuelva a buscarlo', async () => { placa.di('!estado'); await espera(400); return /I con WiFi, buscando el cerebro; [^\n]*\s*$/.test(placa.oido.trimEnd()); }, 15_000);
-  assert.ok(!/Guru Meditation(?![^\n]*Cache error)|assert failed|Stack canary/.test(placa.oido));
+  await hasta('que la placa vuelva a buscarlo', async () => {
+    const van = placa.oido.length;
+    placa.di('!estado');
+    await espera(400);
+    return placa.oido.slice(van).includes('I con WiFi, buscando el cerebro; ');
+  }, 15_000);
+  assert.equal(placa.caidas, 0);
 });

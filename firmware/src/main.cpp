@@ -8,6 +8,9 @@
 // Una línea normal es Génesis y se cumple. Si empieza por ! es una orden para la placa.
 #include "placa.h"
 #include <WiFi.h>
+#include <driver/gpio.h>
+#include <esp_efuse.h>
+#include <soc/efuse_defs.h>
 #if defined(EMULADOR)
 #include "red_emulada.h"
 #endif
@@ -25,8 +28,35 @@ static float tps = 0;
 #ifndef PIN_BOTON
 #define PIN_BOTON 0  // BOOT: lo llevan casi todas
 #endif
+#if defined(EMULADOR)
+static uint32_t botonHasta = 0;  // !boton y los milisegundos que se aprieta
+static bool apretado() { return (int32_t)(botonHasta - millis()) > 0; }
+#else
+static bool apretado() { return digitalRead(PIN_BOTON) == LOW; }
+#endif
 
 static bool acompanado() { return atento && escuchan() && millis() - oido < 180000; }
+
+// ---------------------------------------------------------------- el chip
+// Algunos ESP32 llevan memoria dentro y le hablan por los GPIO 16 y 17, que en la placa amarilla
+// son también dos colores del led. En el D0WDR2-V3 es una PSRAM que va por los mismos cables que
+// la flash y atiende cuando baja el 16: aquí no se usa, y se deja callada para que no conteste
+// a lo que se le pregunta a la otra.
+bool patillaLibre(int patilla) {
+#if CONFIG_IDF_TARGET_ESP32
+  const uint32_t chip = esp_efuse_get_pkg_ver();
+  if (chip == EFUSE_RD_CHIP_VER_PKG_ESP32D0WDR2V3) return patilla != 16;
+  if (chip > EFUSE_RD_CHIP_VER_PKG_ESP32D0WDQ5) return patilla != 16 && patilla != 17;
+#endif
+  return true;
+}
+static void callaPsram() {
+#if CONFIG_IDF_TARGET_ESP32 && !defined(BOARD_HAS_PSRAM)
+  if (esp_efuse_get_pkg_ver() != EFUSE_RD_CHIP_VER_PKG_ESP32D0WDR2V3) return;
+  gpio_set_level(GPIO_NUM_16, 1);  // antes de sacarlo, para que no baje ni un instante
+  gpio_set_direction(GPIO_NUM_16, GPIO_MODE_OUTPUT);
+#endif
+}
 
 // ---------------------------------------------------------------- lo que cuenta la placa
 static void saluda() {
@@ -45,6 +75,11 @@ static void cuentaSignos() {
   dice("S t=%d calor=%d cambio=%d quieto=%d vivos=%d sala=%d m=%s s=%s u=%s", (int)universo.tiempo(), (int)s.calor, (int)s.cambio, (int)s.quieto, s.vivos,
        (int)universo.sala, m, c, universo.nombreUniverso());
 }
+// Lo que hace falta saber para ayudar a distancia a quien no ve nada en la pantalla.
+static void cuentaPlaca() {
+  dice("I %s, revisión %d.%d, %u MB; pantalla %s; giro %d, colores %d, %s", ESP.getChipModel(), ESP.getChipRevision() / 100, ESP.getChipRevision() % 100,
+       (unsigned)(ESP.getFlashChipSize() >> 20), cuentaPantalla(), giroActual(), ajustes.colores, hayTactil ? ajustes.calibrado ? "táctil calibrado" : "táctil sin calibrar" : "sin táctil");
+}
 static void cuentaEstado() {
   dice("I %s, %dx%d átomos de %dx%d píxeles, %.0f fotogramas y %.0f pasos por segundo", nombrePlaca, universo.ancho(), universo.alto(), escala, escala, (double)fps, (double)tps);
   dice("I memoria libre %u, mayor hueco %u, mínimo histórico %u; pilas %u %u %u", (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
@@ -52,6 +87,7 @@ static void cuentaEstado() {
        (unsigned)uxTaskGetStackHighWaterMark(nullptr), (unsigned)uxTaskGetStackHighWaterMark(tareaPincel),
        (unsigned)(tareaEnlace ? uxTaskGetStackHighWaterMark(tareaEnlace) : 9999));
   dice("I %s; %s", cuentaRed(), acompanado() ? "hay una mente atenta" : "a su aire, por instinto");
+  cuentaPlaca();
 }
 
 // ---------------------------------------------------------------- órdenes para la placa
@@ -62,14 +98,16 @@ static const char* const AYUDA[] = {
     "!guarda nombre       guarda lo que escribas hasta !fin",
     "!wifi \"red\" \"clave\"  conecta con tu WiFi             !portal         configúrala desde el móvil",
     "!cerebro ip[:puerto] dónde está la IA (sin nada: que la busque sola)",
-    "!estado   !brillo 0-100   !gira 0-3   !calibra (táctil)   !hora 17:05:00   !reinicia",
+    "!estado   !brillo 0-100   !hora 17:05:00   !reinicia",
+    "¿Se ve raro?  !carta (de ajuste)   !colores   !gira   !calibra (el dedo)   !panel (en blanco o en negro)",
 };
-// Saca una palabra (o un texto entre comillas) y avanza.
+// Saca una palabra (o un texto entre comillas, con \" y \\ para lo suyo) y avanza.
 static bool palabra(const char*& s, char* d, int tam) {
   while (*s == ' ') s++;
   const char fin = *s == '"' ? *s++ : ' ';
   int n = 0;
   while (*s && *s != fin) {
+    if (fin == '"' && *s == '\\' && (s[1] == '"' || s[1] == '\\')) s++;
     if (n < tam - 1) d[n++] = *s;
     s++;
   }
@@ -84,6 +122,7 @@ static void ordena(const char* s, bool porSerie) {
   auto numero = [&](int si_no) { return palabra(s, a, sizeof a) ? atoi(a) : si_no; };
   if (es("hola")) {
     if (porSerie) hablaPorSerie(true);
+    dejaGuardar();  // si alguien se fue a medias, eso ya no acaba
     saluda();
   } else if (es("adios")) {
     if (porSerie) hablaPorSerie(false);
@@ -118,12 +157,11 @@ static void ordena(const char* s, bool porSerie) {
     ajustes.brillo = constrain(numero(100), 1, 100);
     ponBrillo(ajustes.brillo);
     guardaAjustes();
-  } else if (es("gira")) {
-    ajustes.giro = numero(-1);
-    ajustes.calibrado = false;
-    guardaAjustes();
-    ESP.restart();
-  } else if (es("calibra")) calibraTactil();
+  } else if (es("carta")) ponCarta(numero(60));
+  else if (es("colores")) cambiaColores(numero(-1)), cuentaPlaca();
+  else if (es("gira")) giraPantalla(numero(-1)), cuentaPlaca();
+  else if (es("panel")) cambiaPanel(numero(-1));
+  else if (es("calibra")) calibraTactil();
   else if (es("wifi")) {
     if (palabra(s, a, sizeof a)) {
       strlcpy(ajustes.red, a, sizeof ajustes.red);
@@ -142,6 +180,12 @@ static void ordena(const char* s, bool porSerie) {
   } else if (es("portal")) abrePortal();
 #if defined(EMULADOR)
   else if (es("router")) routerApagado = !numero(1);
+  else if (es("boton")) botonHasta = millis() + numero(100);
+  else if (es("cristal")) cuentaCristal(numero(-1));
+  else if (es("toca")) {
+    const int x = numero(0), y = numero(0);
+    tocaCristal(x, y, numero(100));
+  }
 #endif
   else if (es("reinicia")) ESP.restart();
   else if (es("dedo")) {  // !dedo x y pulsa
@@ -197,6 +241,39 @@ static void escucha(Oido& o, bool porSerie) {
   }
 }
 
+// ---------------------------------------------------------------- botón
+// Recién encendida, cualquier toque saca la carta de ajuste, y en ella: corto, otros colores;
+// un segundo, otra postura; tres, calibrar el dedo.
+// Después: corto, otro universo; un segundo, que la IA (o el instinto) haga algo; seis, la WiFi.
+static void atiendeBoton() {
+  static uint32_t desde = 0;
+  static int hecho = 0;  // hasta dónde se ha llegado en esta pulsación
+  const uint32_t ya = millis(), lleva = ya - desde;
+  if (apretado()) {
+    if (!desde) {
+      desde = ya ? ya : 1, hecho = 0;
+      if (ya < 10000 && !enCarta()) ponCarta(30), hecho = 9;
+    } else if (enCarta()) {
+      if (!hecho && lleva > 3000) hecho = 9, calibraTactil();
+    } else if (!hecho && lleva > 900) {
+      hecho = 1;
+      if (acompanado()) dice("B");
+      else Instinto::provoca(universo, random(Instinto::cuantos()));
+    } else if (hecho == 1 && lleva > 6000) hecho = 9, abrePortal();
+    return;
+  }
+  if (desde && !hecho && lleva > 30) {
+    if (!enCarta()) cargaOtro();
+    else {
+      ponCarta(30);
+      if (lleva > 900) giraPantalla(-1);
+      else cambiaColores(-1);
+      cuentaPlaca();
+    }
+  }
+  desde = 0;
+}
+
 // ---------------------------------------------------------------- sentidos
 static void siente() {
   // Dedo
@@ -210,24 +287,6 @@ static void siente() {
   // Inclinación: el agua cae hacia donde cae de verdad
   float gx, gy;
   if (miraInclinacion(gx, gy)) universo.inclina(gx, gy);
-
-  // Botón: corto, otro universo; largo, que la IA (o el instinto) haga algo; muy largo, la WiFi
-#if !defined(EMULADOR)
-  static uint32_t desde = 0;
-  static bool larga = false;
-  const bool pulsado = digitalRead(PIN_BOTON) == LOW;
-  if (pulsado && !desde) desde = millis(), larga = false;
-  if (desde && !larga && millis() - desde > 900) {
-    larga = true;
-    if (acompanado()) dice("B");
-    else Instinto::provoca(universo, random(Instinto::cuantos()));
-  }
-  if (desde && pulsado && millis() - desde > 6000) abrePortal(), desde = millis() + 1000000;
-  if (!pulsado && desde) {
-    if (!larga && millis() - desde > 30) cargaOtro();
-    desde = 0;
-  }
-#endif
 
   // Luz de la sala, medida contra la mayor que se ha visto: así vale cualquier sensor
 #ifdef PIN_LUZ
@@ -256,26 +315,28 @@ static void cuentaEventos() {
 
 // ---------------------------------------------------------------- vida
 void setup() {
+  callaPsram();
   Serial.setRxBufferSize(1024);
   Serial.begin(460800);
   pinMode(PIN_BOTON, INPUT_PULLUP);
   abreAjustes();
-  if (!enciendePantalla()) {
-    for (;;) {
-      Serial.println("I no hay memoria para el universo en esta placa");
-      delay(5000);
-    }
-  }
+  const bool estrena = ajustes.estrenos < 5;
+  if (estrena) ajustes.estrenos++, guardaAjustes();
+  if (const char* fallo = enciendePantalla())
+    for (;; delay(5000)) Serial.printf("I %s: %s\n", ESP.getChipModel(), fallo);
   universo.semilla(esp_random());
   instinto.semilla(esp_random());
   randomSeed(esp_random());
   abreMemoria();
   abreEnlace();
+  cuentaPlaca();
   saluda();
-  // El nombre, hecho de granos de oro, dura lo que tarda en volver la gravedad.
-  const char* const INTRO = "UNIVERSO \"\"\nCIELO #020208 #07060f #0d0a18\nGRAVEDAD no\nPINTA oro texto \"DEMIURGO\" 50 40 17\nPAUSA 1.8\n"
-                            "LUZ 60\nDESTELLO #ffd890\nGRAVEDAD abajo\nEXPLOTA 50 60 20\nEXPLOTA 25 60 14\nEXPLOTA 75 60 14\nPAUSA 2.6\n";
-  universo.encolar(INTRO, strlen(INTRO));
+  // El nombre, hecho de granos de oro, dura lo que tarda en volver la gravedad. Las primeras
+  // veces, además, se cuenta cómo sacar la carta de ajuste.
+  auto recita = [](const char* s) { universo.encolar(s, strlen(s)); };
+  recita("UNIVERSO \"\"\nCIELO #020208 #07060f #0d0a18\nGRAVEDAD no\nPINTA oro texto \"DEMIURGO\" 50 40 17\n");
+  if (estrena) recita("DI \"¿Se ve raro? Pulsa BOOT\" 5\n");
+  recita("PAUSA 1.8\nLUZ 60\nDESTELLO #ffd890\nGRAVEDAD abajo\nEXPLOTA 50 60 20\nEXPLOTA 25 60 14\nEXPLOTA 75 60 14\nPAUSA 2.6\n");
 }
 
 void loop() {
@@ -286,6 +347,10 @@ void loop() {
   escucha(serie, true);
   escucha(red, false);
   dictaMemoria();
+  atiendeBoton();
+  static bool calibraba = false;
+  if (calibraba && !calibrando()) cuentaPlaca();  // ya acierta
+  calibraba = calibrando();
   siente();
   universo.tick();
   cuentaEventos();

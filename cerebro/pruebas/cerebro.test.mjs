@@ -124,7 +124,7 @@ describe('cerebro', { concurrency: 8 }, () => {
     await new Promise(r => casa.listen(0, '127.0.0.1', r));
     t.after(() => casa.close());
     const llega = new Promise(r => casa.once('connection', r));
-    const c = await enciende(t, null, { SERIE: `tcp://127.0.0.1:${casa.address().port}` });
+    const c = await enciende(t, null, {}, 'cable', `tcp://127.0.0.1:${casa.address().port}`);  // npm run cable
     const p = new PlacaFalsa(await llega);
     let sinEco = 0, maximo = 0;
     const oye = p.oye.bind(p);
@@ -137,6 +137,18 @@ describe('cerebro', { concurrency: 8 }, () => {
     await hasta('que llegue todo', () => p.dictado().length === 81);
     assert.deepEqual(p.dictado().slice(1), leyes);
     assert.ok(maximo < 1000, `han volado ${maximo} bytes sin confirmar`);
+
+    // Mientras graba no oye: detrás de !fin no va nada hasta que contesta. Y si el eco se pierde, se repite.
+    const ecos = [], vive = setInterval(() => p.signos(), 1000);
+    t.after(() => clearInterval(vive));
+    p.oye = l => { p.oido.push(l); if (l.startsWith('!eco ')) ecos.push(l); if (l === '!fin') p.di('I guardado'); };
+    assert.equal((await c.pon('/api/placa', { id: p.id, haz: 'guarda', nombre: 'Mío', texto: 'UNIVERSO "Mío"' })).status, 200);
+    await c.pon('/api/placa', { id: p.id, haz: 'dicta', texto: 'LUZ 7' });
+    await hasta('que repita el eco', () => ecos.length === 2, 20_000);
+    assert.equal(ecos[0], ecos[1]);
+    assert.deepEqual(p.oido.slice(p.oido.indexOf('!guarda mio')).filter(l => !l.startsWith('!eco ')), ['!guarda mio', 'UNIVERSO "Mío"', '!fin']);
+    p.di('O ' + ecos[1].slice(5));
+    await hasta('lo que esperaba', () => p.oido.includes('LUZ 7'));
   });
 
   test('guardar en la placa', async t => {

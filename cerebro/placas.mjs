@@ -10,6 +10,7 @@ import { pngDe565 } from './png.mjs';
 const VENTANA = 512;       // bytes sin confirmar por el cable; el búfer de la placa es de 1 KB
 const SILENCIO = 25_000;   // sin oír nada en este tiempo, se da por perdida
 const BAUDIOS = 460_800;
+const GRABA = /^!(fin|borra|brillo)\b/;
 
 export class Placa extends EventEmitter {
   id = null; w = 0; h = 0; redonda = false; tactil = false; brillo = 100;
@@ -38,11 +39,12 @@ export class Placa extends EventEmitter {
   olvida() { this.descarta(); this.manda('!olvida'); }
   #bombea() {
     // La red se frena sola. El cable no: se manda un puñado y se espera a que la placa diga
-    // que lo ha recogido, porque lo que no quepa en su búfer se pierde.
+    // que lo ha recogido, porque lo que no quepa en su búfer se pierde. Tampoco oye mientras
+    // graba algo en su memoria: después de esas órdenes, se espera siempre.
     while (this.viva && this.#cola.length && !this.#esperando) {
       const l = this.#cola.shift();
       this.canal.write(l);
-      if (this.porCable && (this.#enVuelo += Buffer.byteLength(l)) >= VENTANA) {
+      if (this.porCable && ((this.#enVuelo += Buffer.byteLength(l)) >= VENTANA || GRABA.test(l))) {
         this.#esperando = ++this.#eco;
         this.canal.write(`!eco ${this.#eco}\n`);
       }
@@ -59,7 +61,9 @@ export class Placa extends EventEmitter {
       this.#esperando = this.#enVuelo = 0;
       this.#saluda();
     }
-    if (++this.#pulsos % 7 === 0) this.manda('!late');  // cada 14 segundos
+    if (++this.#pulsos % 7) return;  // y cada 14 segundos
+    if (this.#esperando) this.canal.write(`\n!eco ${this.#esperando}\n`);  // por si se perdió por el camino
+    else this.manda('!late');
   }
   cierra() {
     if (!this.viva) return;
@@ -200,9 +204,12 @@ async function abre(ruta) {
     await new Promise((si, no) => s.once('connect', si).once('error', no));
     return s;
   }
+  // Las señales DTR y RTS del cable llevan al botón BOOT y al de reinicio. En Windows se abre con
+  // la primera puesta y la otra no, que es como dejar BOOT apretado: se quitan las dos.
   const { SerialPort } = await import('serialport');
-  const s = new SerialPort({ path: ruta, baudRate: BAUDIOS, autoOpen: false });
+  const s = new SerialPort({ path: ruta, baudRate: BAUDIOS, autoOpen: false, hupcl: false });
   await new Promise((si, no) => s.open(e => e ? no(e) : si()));
+  await new Promise(si => s.set({ dtr: false, rts: false }, si));
   return s;
 }
 // Se desenchufa y se vuelve a enchufar: aquí se sigue intentando.

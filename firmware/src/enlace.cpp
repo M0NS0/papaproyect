@@ -9,6 +9,7 @@
 #include <WiFi.h>
 #include <WiFiUdp.h>
 #include <esp_mac.h>
+#include <esp_system.h>
 #include <esp_wifi.h>
 #include <freertos/message_buffer.h>
 #include <freertos/stream_buffer.h>
@@ -204,7 +205,7 @@ static void atiendePortal(bool hay) {
   // Se busca solo si no hay un móvil dentro, a medio configurar.
   if (!hay && ajustes.red[0] && lleva > BUSCA_WIFI && ya - busca > BUSCA_WIFI && !WiFi.softAPgetStationNum()) busca = ya, conecta();
   // El aviso sale al abrirlo (tras la entradilla) y dos veces más; luego no molesta.
-  if ((!aviso || ya - aviso > 300000) && ya > 9000 && lleva < PORTAL) {
+  if ((!aviso || ya - aviso > 300000) && ya > 9000 && lleva < PORTAL && !enCarta()) {
     char red[33], b[260];
     strlcpy(red, ajustes.red, sizeof red);
     for (char* p = red; *p; p++)
@@ -295,8 +296,46 @@ static void conversa() {
   }
 }
 
+// ---------------------------------------------------------------- caídas
+// Encender la radio es el mayor tirón de corriente que da la placa. Con un cable flojo se apaga, y
+// al volver en sí lo intenta otra vez, sin fin. A la segunda caída seguida se queda sin radio, que
+// lo demás funciona sin ella, hasta que se la pidan (!portal, !wifi, el botón) o se desenchufe.
+RTC_NOINIT_ATTR static uint32_t caidas;  // sobrevive a los reinicios, no a los apagones
+static const char* deQueCae() {
+#if defined(EMULADOR)
+  caidas = fusible() >> 4;  // las que quiera la prueba
+  return caidas ? "me falta corriente" : nullptr;
+#else
+  const char* q = nullptr;
+  switch (esp_reset_reason()) {
+    case ESP_RST_BROWNOUT: q = "me falta corriente"; break;
+    case ESP_RST_PANIC: q = "me da un fallo"; break;
+    case ESP_RST_INT_WDT:
+    case ESP_RST_TASK_WDT:
+    case ESP_RST_WDT: q = "me quedo atascada"; break;
+    default: break;
+  }
+  caidas = !q ? 0 : caidas < 9 ? caidas + 1 : 1;
+  return q;
+#endif
+}
+static void esperaPermiso(const char* deQue) {
+  char b[130];
+  snprintf(estadoRed, sizeof estadoRed, "sin WiFi: al encenderla %s", deQue);
+  dice("I %s", estadoRed);
+  snprintf(b, sizeof b, "DI \"Sigo sin WiFi: al encenderla %s.%s\" 15\n", deQue, strstr(deQue, "corriente") ? " Prueba con otro cable." : "");
+  for (bool dicho = false; !quierePortal; delay(50))
+    if (!dicho && millis() > 9000) dicho = narra(b);  // tras la entradilla
+}
+
 static void enlace(void*) {
-  uint32_t desde = millis();  // la última vez que hubo WiFi
+  if (const char* deQue = deQueCae()) {
+    delay(1000);  // que la placa se presente antes
+    if (caidas > 1) esperaPermiso(deQue);
+    else dice("I vengo de una caída: %s", deQue);
+  }
+  const uint32_t desde0 = millis();
+  uint32_t desde = desde0;  // la última vez que hubo WiFi
   bool habia = false;
   if (ajustes.red[0]) {
     WiFi.mode(WIFI_STA);
@@ -318,6 +357,7 @@ static void enlace(void*) {
       snprintf(estadoRed, sizeof estadoRed, "sin WiFi: %s no aparece", ajustes.red);
     }
     habia = hay;
+    if (caidas && millis() - desde0 > 60000) caidas = 0;  // aguanta
     if (quierePortal) quierePortal = false, montaPortal(true);
     if (web) atiendePortal(hay);
     if (hay) {
