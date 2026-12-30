@@ -8,3 +8,4 @@ clang++ --target=wasm32 -std=c++17 -Os -mbulk-memory -msign-ext -mnontrapping-fp
   motor_wasm.cpp ../motor/src/*.cpp -o motor.wasm
 python3 ../herramientas/datos.py
 python3 ../gemini/construir.py
+python3 ../sesion/construir.py

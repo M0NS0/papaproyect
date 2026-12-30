@@ -870,6 +870,10 @@ function oye(m) {
       if (!m.piden) mundo.dicta(m.t + '\n');
       break;
     case 'olvida': if (mia) mundo.olvida(); break;
+    case 'dicta':  // leyes que llegan de fuera sin que haya placa: para esta pantalla
+      if (COMIENZA.test(m.t)) carga(m.t);
+      else for (const l of m.t.split('\n').filter(l => l.trim())) apunta(l, /^\s*#/.test(l)), mundo.dicta(l + '\n');
+      break;
     case 'signos': f.signos = m.signos;  // y sigue
     case 'nombre':
       f.nombre = m.nombre;

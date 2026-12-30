@@ -1,0 +1,16 @@
+/* Dos enchufes: el del cerebro y el de la placa. Su piloto dice cómo están. */
+#enchufes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:12px 36px}
+@media(min-width:1000px){main{grid-template-areas:"enchufes enchufes" "mesa habla" "mesa chip" "mandos chip" "dedo dedo" "memoria memoria";grid-template-rows:auto auto auto 1fr}#enchufes{grid-area:enchufes}}
+.toma{border:2px solid var(--linea);border-radius:10px;background:var(--papel);padding:10px 14px;align-self:start}
+.toma .fila{display:flex;align-items:center;gap:8px 12px;flex-wrap:wrap}
+.toma h2{font-size:18px}
+.toma .fila p{flex:1 1 150px;line-height:1.35;overflow-wrap:anywhere}
+.toma .piloto{width:12px;height:12px;flex:none;border-radius:50%;background:#8c6f6a}
+.toma[data-luz=va] .piloto{background:#2fc14f;box-shadow:0 0 9px #2fc14f}
+.toma[data-luz=espera] .piloto{background:#f0a020;animation:pilota .5s ease-in-out infinite alternate}
+.toma[data-luz=mal] .piloto{background:var(--led)}
+@keyframes pilota{to{opacity:.35}}
+.toma form,.toma .hueco{margin-top:10px;display:grid;gap:10px}
+.toma form p,.toma .hueco p,#sinCable{color:var(--tenue);line-height:1.4}
+.toma a{color:inherit;text-underline-offset:3px}
+.toma label{font-weight:700}
