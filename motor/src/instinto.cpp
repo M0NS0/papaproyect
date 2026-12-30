@@ -55,6 +55,7 @@ bool Instinto::paso(Motor& m) {
     ultimaVez = t;
   }
   visto = t;
+  if (m.habitado()) return false;  // allí ya hay alguien con ganas propias, y es su casa
   if (discreto || m.ocupado() || m.preguntando()) return false;
   if (m.construyendo()) calma = t + 90;  // a quien trabaja no se le molesta, y al acabar se deja ver lo hecho
   if (t < calma) return false;

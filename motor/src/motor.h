@@ -38,7 +38,7 @@ constexpr int LADO_F = 16;      // bloque del aire
 constexpr int LADO_C = 32;      // casilla para buscar vecinos entre criaturas
 constexpr int MAX_PIEZA = 12;   // piezas rígidas
 constexpr int LARGO_MAX = 10;   // pivotes de la más larga
-constexpr int N_CUENTAS = 5;    // lo que lleva hecho el aprendiz: intentos, fallos, puestas, epoca, cerrado
+constexpr int N_CUENTAS = 8;    // del aprendiz: intentos, fallos, puestas, epoca, cerrado; del habitante: animo, confianza, obras
 constexpr int TPS = 32;         // pasos por segundo de universo
 constexpr u8 BORDE = 0x0F;      // átomo imposible que rodea la pantalla
 constexpr u8 NADIE = 0xFF;
@@ -177,6 +177,64 @@ struct Aprendiz {
   float si[LARGO_MAX + 1][LARGO_MAX], no[LARGO_MAX + 1][LARGO_MAX];  // veces que vio aguantar y caer cada vuelo
 };
 
+// Alguien que vive en la pantalla (habitante.cpp).
+constexpr int N_RASGO = 23;      // en qué se fija al juzgar una obra
+constexpr int MAX_CASA = 6;      // obras en pie a la vez
+constexpr int N_DUDA = 5;        // ideas que compara antes de empezar
+constexpr int MAX_FAVORITA = 4;  // las que recuerda aunque ya no existan
+constexpr int N_MOTA = 26;       // puñados de materia en el aire
+constexpr u8 VENTANA = 0xFE;
+enum Proyecto : u8 {
+  P_LEVANTA, P_PLANTA, P_LLUEVE, P_VIDA, P_DERRIBA, P_JUEGA, P_DUERME, P_LLAMA, P_MIRA, P_REPARA, P_MUNDO, P_RECOGE, N_PROYECTO, P_NADA
+};
+enum Caracter : u8 { OSADIA, SOCIABLE, GENIO, ORDEN, N_CARACTER };
+struct Idea { u8 cuerpo, techo, huecos, ancho, alto, m1, m2, m3, azar; };  // en casillas de `lado` átomos
+struct Casa {
+  Idea idea;
+  i16 x, base, plena, queda;  // cuánto llegó a haber y cuánto queda
+  float orgullo;
+  bool viva;
+};
+enum ModoMota : u8 { M_LIBRE, M_PONE, M_VUELVE, M_ORO, M_SOPLA };
+struct Mota {  // posición en 1/16 de átomo, velocidad en 1/32 por paso y edad en pasos
+  i16 x, y, tx, ty;
+  i8 vx, vy;
+  u8 t, elem, modo;
+};
+// Lo que sobrevive a un apagón. La placa lo guarda tal cual.
+constexpr u8 VERSION_RECUERDOS = 1;
+struct Recuerdos {
+  u8 version, tono, confianza, nFavorita;
+  char nombre[8];
+  u8 caracter[N_CARACTER];
+  i8 propio[N_RASGO], tuyo[N_RASGO], gusto[N_PROYECTO];
+  u8 nota[MAX_FAVORITA];
+  Idea favorita[MAX_FAVORITA];
+  u16 obras, rotas, mundos, regalos, golpes, caricias;
+};
+struct Habitante {
+  Recuerdos r;
+  bool vivo, tocaba, despierta, mar;
+  u8 saluda, proyecto, ultimo, penultimo, fase, modo, piensa, mundo, estrellas, lado;
+  i8 toco, peor, rota, nueva;
+  u16 guarda, basura;                                          // materias que no debe olvidar ahora; las que sobran
+  float aburre, solo, cansa, rabia, miedo, animo, confianza;   // 0..1
+  float propio[N_RASGO], tuyo[N_RASGO], capricho[N_RASGO];     // su gusto, el que te supone y el antojo de hoy
+  float gusto[N_PROYECTO], ganas[N_PROYECTO];
+  float x, y, vx, vy, tx, ty, mx, my, ojoX, ojoY;              // dónde está, adónde va y qué mira
+  float zoom, zoomMeta, sueno, pestaneo, caricia, late, golpe, susto;
+  float reloj, espera, edad, dia, noche;
+  float tocaT, pulsos, ausente, tuX, regaloX, regaloY, regaloT, oro;
+  int roto, dado, cursor, sitioX, sitioY, id[5];
+  Idea idea, duda[N_DUDA];
+  i16 dudaX[N_DUDA], dudaY[N_DUDA];
+  Casa casa[MAX_CASA];
+  Mota mota[N_MOTA];
+  u8 cielo[3][3];
+  char voz[48];
+  float vozT;
+};
+
 enum TipoRegla : u8 { R_LIBRE, R_CADA, R_TRAS, R_CUANDO, R_TOQUE };
 struct Regla {
   TipoRegla tipo;
@@ -193,7 +251,7 @@ struct Evento {
 };
 
 struct Signos {        // constantes vitales: lo que "siente" la IA
-  float pct[MAX_ELEM + MAX_ESP + N_CUENTAS];  // % de cada elemento, nº de cada criatura, cuentas del aprendiz
+  float pct[MAX_ELEM + MAX_ESP + N_CUENTAS];  // % de cada elemento, nº de cada criatura, cuentas de quien construye
   float cambio;        // 0..100, qué parte de la materia se está moviendo
   float variedad;      // 0..100, entropía de la mezcla
   float calor;         // temperatura media
@@ -277,6 +335,11 @@ class Motor {
   int piezas() const { return nPieza; }
   const Aprendiz& aprendiz() const { return apr; }
   const Pieza& unaPieza(int i) const { return pieza[i]; }
+  bool habitado() const { return hab.vivo; }
+  const Habitante& habitante() const { return hab; }
+  const Recuerdos& recuerdos();             // lo que hay que guardar para que mañana sea el mismo
+  void recuerda(const Recuerdos& r);
+  int cuentaHabitante(char* b, int tam) const;
   bool conFuerza() const { return hayFuerza; }
   bool preguntando() const { return nOpcion > 0; }
 
@@ -390,6 +453,8 @@ class Motor {
   float pivote = 9, altoPieza = 11;
   Aprendiz apr;
 
+  Habitante hab = {};
+
   // ---- textos superpuestos
   char narra[160];
   float narraT = 0;
@@ -496,6 +561,43 @@ class Motor {
   void derrumba();
   void pintaPiezas(int y0, int filas, u16* d, bool inv, bool vuelta);
 
+  // habitante.cpp
+  void habita();
+  void naceHabitante();
+  void pasoHabitante();
+  void dedoHabitante();
+  void premia(float r);
+  void habla(int motivo, float dura);
+  void hazlo(const char* f, int na = 0, int nb_ = 0, int nc = 0, const char* s = nullptr);
+  void haceSitio(int cuantos);
+  int materia(int cual);
+  void materiasDe(const Idea& q, int id[5]);
+  static int altoTecho(const Idea& q);
+  static int casilla(const Idea& q, int i, int j);
+  static void rasgos(const Idea& q, float* f);
+  Idea ocurrencia();
+  float apetece(const Idea& q);
+  void aprendeDeTi(const Idea& q, float r);
+  void sugiere(int que, float cuanto);
+  int firme(int x) const;
+  bool buscaSitio(int ancho, int& x0, int& base);
+  void echaMota(float x, float y, int tx, int ty, int id, int modo);
+  int motasLibres() const;
+  void pasoMotas();
+  bool ponCasilla(const Idea& q, int x0, int base, int id[5], int& cursor, bool soloHuecos);
+  int cuentaCasa(const Casa& z) const;
+  int escombro();
+  void hunde(Casa& z);
+  int escoge();
+  void empieza(int p);
+  void trabaja();
+  void termina(float contento);
+  void mundoNuevo();
+  static void colorHabitante(int tono, int v, int* c);
+  void tonoHabitante(int* c) const;
+  void pintaHabitante(int y0, int filas, u16* d, bool inv, bool vuelta);
+  void pintaVoz(int y0, int filas, u16* d, bool inv);
+
   // pintor.cpp
   void calculaLut();
   int luzAmbiente() const {  // 0..256. El ojo no es lineal: LUZ 30 es penumbra, no negrura
@@ -533,6 +635,7 @@ class Motor {
   bool sumaReaccion(Reac& r, const Reac& n);
   void borraReaccion(Reac& r);
   void borraElem(int id);
+  bool olvidaElem(int id);
   void refrescaMascaras();
   int aseguraEsp(const char* s, int n);
   int siembra(int k, int n, float x, float y, float r);

@@ -229,7 +229,7 @@ export class Director {
     if (cita && this.cada && this.#dictado - this.#persona < 10 * MINUTO) this.#cita = 1, this.#proxima = this.#dictado + cita;
   }
   #estado() {
-    const { w, h, redonda, tactil, nombre, signos: s } = this.placa, d = new Date();
+    const { w, h, redonda, tactil, nombre, alguien, signos: s } = this.placa, d = new Date();
     const toca = tactil ? 'se toca con el dedo' : this.miran() ? 'la persona la toca desde su móvil o su ordenador' : 'no es táctil: no hagas preguntas ni juegos de tocar';
     const l = [`PANTALLA ${w}x${h}${redonda ? ' redonda (las esquinas no se ven)' : ''}, ${toca}. Son las ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')} del ${d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' })}.`];
     if (s) {
@@ -237,6 +237,7 @@ export class Director {
         'MATERIAS ' + (s.materias.map(([n, v]) => `${n} ${decimal(v)}%`).join(', ') || 'ninguna'),
         'CRIATURAS ' + (s.seres.map(([n, v]) => `${n} ${v}`).join(', ') || 'ninguna'));
     }
+    if (alguien) l.push('QUIEN VIVE AHÍ ' + alguien);
     const c = this.leyes.map(x => x.t).join('\n');
     l.push('LEYES YA ESCRITAS (las líneas con # son lo que ha ido pidiendo la persona)', c.length > 6000 ? c.slice(0, 1500) + '\n…\n' + c.slice(-4400) : c);
     if (this.errores.length) l.push('ERRORES', ...this.errores);

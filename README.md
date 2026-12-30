@@ -8,7 +8,7 @@ Puedes pedirle lo que quieras («un faro en plena tormenta», «un reloj hecho d
 
 ## Probarlo sin placa
 
-Abre `web/index.html` en el navegador. Es el mismo motor que corre en el ESP32, con treinta y un universos que se pueden tocar, inclinar y reescribir. No necesita conexión ni IA.
+Abre `web/index.html` en el navegador. Es el mismo motor que corre en el ESP32, con treinta y dos universos que se pueden tocar, inclinar y reescribir. No necesita conexión ni IA.
 
 ## Ponerlo en la placa
 
@@ -149,6 +149,27 @@ Se pueden inventar materias, reacciones entre ellas, criaturas con sus gustos y 
 
 ![Treinta de los universos](docs/universos.jpg)
 
+### Alguien vive ahí
+
+En «Alguien» hay un ser con ganas propias. Nace con un nombre, un carácter y unos gustos al azar, distintos en cada placa. Se aburre, se siente solo, se cansa y se enfada, y con eso decide qué hacer: imaginar una torre y levantarla átomo a átomo, plantar, hacer que llueva, derribar lo que ya no le gusta, dormirse encima de su obra preferida o empezar el mundo de cero.
+
+![Imagina, construye, duerme, llama al cristal y se enfada](docs/alguien.png)
+
+No se le manda. Se le influye:
+
+| Si… | …entonces |
+|---|---|
+| tocas el aire | cae oro; viene a recogerlo, se fía más de ti y corona con él su próxima obra |
+| tocas una obra | se desmorona; se enfada, el cielo se agrisa, y luego la arregla o la derriba |
+| dejas el dedo quieto sobre él | es una caricia; si se fía de ti, se acerca solo |
+| das golpes seguidos | se asusta y huye |
+| no le haces caso | se acerca al cristal y llama; si no contestas, cada vez llama menos |
+| apagas la luz de la habitación | le entra sueño (en placas con sensor de luz) |
+
+Aprende qué te gusta. En doce vidas simuladas de 25 minutos, si alguien le regalaba oro por las obras que dan luz, acababan siendo dos de cada tres; sin nadie, una de cada tres; y si se las rompían, una de cada cuatro. Lo que sabe se guarda en la placa cada dos minutos, así que al encenderla sigue siendo el mismo. Al arrancar, la placa va a su casa y se queda. El botón BOOT lleva a los demás universos.
+
+Con la página de la sesión, «Copiar cómo va, para Claude» cuenta también cómo está. Claude le puede sugerir ideas, no darle órdenes.
+
 ### Un mundo que aprende
 
 En «El puente», alguien intenta unir dos orillas con diez piezas de encaje. No sigue ningún guion: no sabe hasta dónde puede volar una pieza sin volcar ni que su mano se desvía, y tiene que descubrirlo a base de caídas. Tras siete fallos todo se viene abajo y empieza otra época con lo que ya sabe. En 32 vidas simuladas cerró el arco todas las veces, en tres o cuatro épocas y unos dos minutos. Con el mismo motor pero sin memoria, ninguna de 24 en un cuarto de hora.
@@ -166,7 +187,7 @@ Para añadir uno tuyo, déjalo en `universos/` y ejecuta `web/construir.sh`. Sal
 
 | Carpeta | Contenido |
 |---|---|
-| `motor/` | La física, el pintor, el intérprete de Génesis y el instinto |
+| `motor/` | La física, el pintor, el intérprete de Génesis, el instinto y el habitante |
 | `firmware/` | El programa del ESP32 |
 | `instalador/` | La página que lo graba en la placa amarilla |
 | `web/` | La página: simulador y mando |
@@ -191,4 +212,4 @@ Funciona en una placa de verdad: una ESP32-2432S028 de dos USB, grabada con el i
 
 El motor, las páginas, el cerebro y el instalador pasan sus pruebas, y el firmware arranca en el emulador con una pantalla simulada de cada tipo. Allí se configura desde su portal, encuentra el cerebro por la red, cumple lo que le dicta y se repone si se corta.
 
-Si un universo pide más de lo que el chip puede dar, va a cámara lenta en vez de a tirones. `!estado` dice los pasos por segundo: lo normal son 32. La página de Gemini falla con una clave de verdad: dice que Google ha dejado de contestar, y no se ha averiguado por qué. La API de Claude no se ha probado fuera de la simulación. El buzón lee de GitHub de verdad, pero con una placa emulada, y «El puente» no se ha visto todavía en una placa.
+Si un universo pide más de lo que el chip puede dar, va a cámara lenta en vez de a tirones. `!estado` dice los pasos por segundo: lo normal son 32. La página de Gemini falla con una clave de verdad: dice que Google ha dejado de contestar, y no se ha averiguado por qué. La API de Claude no se ha probado fuera de la simulación. El buzón lee de GitHub de verdad, pero con una placa emulada, y ni «El puente» ni «Alguien» se han visto todavía en una placa.

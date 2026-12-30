@@ -102,8 +102,15 @@ test('con la placa por cable', { ...COMO, skip: COMO.skip || (!QEMU && 'falta QE
   await v.p.evaluate(() => 0);
   await v.p.click('#cuentale');
   assert.match(await hasta('el resumen', () => v.p.evaluate(() => navigator.clipboard.readText())), /Placa demiurgo-\w+, universo "Faro"[^]*Última carta: 8/);
+  // Alguien se instala en ese mundo, y el resumen dice cómo está.
+  const antes = chip.dicho.length;
+  buzon.t = '# carta 9\nHABITANTE nombre="Lumi"\nIDEA torre alto\n';
+  await v.mira();
+  await hasta('que cuente cómo está', () => /^V nombre=Lumi /m.test(chip.dicho.slice(antes)), 30_000);
+  await v.p.click('#cuentale');
+  await hasta('el resumen con él', async () => /Quien vive ahí: nombre=Lumi animo=\d+/.test(await v.p.evaluate(() => navigator.clipboard.readText())));
   // Al volver a conectar no se repite lo que ya tenía; con el botón, sí.
-  const veces = () => chip.ordenes.filter(o => o === 'LUZ 5').length;
+  const veces = () => chip.ordenes.filter(o => o === 'IDEA torre alto').length;
   assert.equal(veces(), 1);
   await v.p.click('#conecta');
   await v.dice('placaDice', /Desconectada/);

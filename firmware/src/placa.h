@@ -55,6 +55,8 @@ struct Ajustes {
 extern Ajustes ajustes;
 void abreAjustes();
 void guardaAjustes();
+void traeRecuerdos();                     // los del habitante, de antes de apagarla
+void guardaRecuerdos();                   // si han cambiado
 void abreMemoria();                       // los universos guardados
 bool cargaUniverso(const char* id);
 void cargaOtro();                         // uno al azar que no haya salido hace poco

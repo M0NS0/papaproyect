@@ -457,5 +457,12 @@ CUANDO epoca>3 y cerrado<1 HAZ DI "Época {epoca}. Esta vez casi no duda."
 CUANDO cerrado>0 HAZ TITULO "Ya se puede cruzar" ; DI "{intentos} intentos, {fallos} caídas, {epoca} épocas. Nadie le dijo cómo."
 CUANDO toque HAZ SI cerrado>0 HAZ APRENDE puente ; DI "Lo tira para volver a hacerlo. Se acuerda de todo."
 )GEN"},
+    {"alguien", R"GEN(UNIVERSO "Alguien"
+CIELO #3a84d6 #84beec #e2f0f6 estrellas=90
+TEMPERATURA 20
+PINTA tierra terreno 85 7
+PINTA hierba terreno 84 7 sobre=vacio densidad=22
+HABITANTE
+)GEN"},
 };
 constexpr int N_DE_FABRICA = sizeof DE_FABRICA / sizeof DE_FABRICA[0];

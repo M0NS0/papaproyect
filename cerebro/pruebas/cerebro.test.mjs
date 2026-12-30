@@ -119,6 +119,16 @@ describe('cerebro', { concurrency: 8 }, () => {
     assert.deepEqual(m.leyes.map(l => l.t), ['UNIVERSO "Reloj"', 'LUZ 80']);
   });
 
+  test('Claude sabe quién vive en la pantalla y cómo está', async t => {
+    const c = await enciende(t, () => FARO), p = await c.placa(), ve = await c.mira();
+    p.di('V nombre=Lumi animo=62 confianza=31 hace=levanta');
+    p.signos();
+    await hasta('signos', () => ve.some(m => m.que === 'signos'));
+    await c.pon('/api/placa', { id: p.id, haz: 'pide', texto: '¿cómo está?' });
+    await hasta('la petición', () => c.claude.pedidos.length === 1);
+    assert.match(dicho(c.claude.pedidos[0]), /QUIEN VIVE AHÍ nombre=Lumi animo=62/);
+  });
+
   test('por el cable no se atropella', async t => {
     const casa = net.createServer();
     await new Promise(r => casa.listen(0, '127.0.0.1', r));

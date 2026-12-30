@@ -348,7 +348,7 @@ struct Interprete {
       k = m.asegura(b, n);
       return k > 0 ? k : -1;
     }
-    k = cual(b, n, "intentos,fallos,puestas,epoca,cerrado");
+    k = cual(b, n, "intentos,fallos,puestas,epoca,cerrado,animo,confianza,obras");
     return k >= 0 ? MAX_ELEM + MAX_ESP + k : -1;
   }
   bool formula(const char* s, int n, Expresion& e) {
@@ -1280,12 +1280,47 @@ struct Interprete {
     if (!m.aprende()) aviso("no veo dos orillas a la misma altura, una a cada lado, con un hueco en medio");
   }
 
+  // HABITANTE [nuevo] [nombre="Lumi"]. Sin nada, el de siempre, que se acuerda.
+  void habitante() {
+    char b[40];
+    Trozo *q = suelto(), *z = q;
+    if (z && cual(z->s, z->n, "nuevo/otro") < 0) return aviso("HABITANTE, o HABITANTE nuevo para que venga otro");
+    if (z) m.hab.r.version = 0;
+    q = clave("nombre");
+    m.habita();
+    if (q) {
+      copiaTexto(b, q->v, menor(q->nv + 1, (int)sizeof b));
+      int n = 0;
+      for (const char* s = b; *s && n < (int)sizeof m.hab.r.nombre - 1; s++)
+        if (esLetra(*s) && *s != '_') m.hab.r.nombre[n++] = *s;
+      if (!n) return aviso("nombre de una a siete letras sin acentos");
+      m.hab.r.nombre[n] = 0;
+      if (m.hab.r.nombre[0] >= 'a') m.hab.r.nombre[0] = (char)(m.hab.r.nombre[0] - 32);
+    }
+  }
+  // IDEA castillo marmol alto — una sugerencia: hará lo que quiera
+  void idea() {
+    if (!m.hab.vivo) return aviso("aqui no vive nadie a quien darle ideas");
+    Trozo* q;
+    bool algo = false;
+    while ((q = suelto())) {
+      const int k = cual(q->s, q->n,
+                         "alto/grande,ancho,luz/ventanas,torre/casa,piramide,montana/cono,castillo/puerta,arco/puente,cupula/iglu,"
+                         "terraza,tejado,almenas,boveda,aguja,faro,piedra,ladrillo,madera,marmol,metal,musgo,suya,oro/dorado,"
+                         "construye/levanta,planta/arbol/jardin,llueve/lluvia/agua,vida/animales,derriba/rompe/destruye,juega/fiesta,duerme,llama/saluda,"
+                         "mira,arregla/repara,mundo/empieza");
+      if (k < 0) aviso("no conozco esa idea", q->s, q->n);
+      else m.sugiere(k, 1), algo = true;
+    }
+    if (!algo && !fallo) aviso("que idea?");
+  }
+
   void quita() {
     Trozo* q;
     bool algo = false;
     while ((q = suelto())) {
       algo = true;
-      switch (cual(q->s, q->n, "reglas/reflejos/regla,emisores/emisor,criaturas/seres,fuerza/viento/fuerzas,textos/texto/narracion,todo/materia,figura/figuras,estrellas,piezas/pieza")) {
+      switch (cual(q->s, q->n, "reglas/reflejos/regla,emisores/emisor,criaturas/seres,fuerza/viento/fuerzas,textos/texto/narracion,todo/materia,figura/figuras,estrellas,piezas/pieza,habitante/alguien")) {
         case 0:
           for (int i = 0; i < MAX_REGLA; i++) m.regla[i].tipo = R_LIBRE;
           m.usadoReglas = 0;
@@ -1313,6 +1348,7 @@ struct Interprete {
           break;
         case 7: m.nEstrellas = 0; break;
         case 8: m.quitaPiezas(); break;
+        case 9: m.recuerdos(), m.hab.vivo = false, m.dedoModo = D_MUEVE; break;
         default: {
           const int id = m.buscaElem(q->s, q->n), sp = id < 0 ? m.buscaEsp(q->s, q->n) : -1;
           if (id > 0) m.borraElem(id);
@@ -1421,7 +1457,7 @@ struct Interprete {
         "fuerza/campo,viento,figura/formacion,explota/explosion,tiembla/terremoto,"          // 20..24
         "excita,destello/relampago/flash,di/narra/dice,titulo,pregunta,"                     // 25..29
         "calla/silencio,pausa/espera,dedo/tactil,quita/borra/elimina,haz,"                   // 30..34
-        "piezas/pieza/bloques,aprende/construye";                                            // 35, 36
+        "piezas/pieza/bloques,aprende/construye,habitante/alguien,idea/sugiere";              // 35..38
     orden_ = t[0].s;
     nOrden = t[0].n;
     const int c = t[0].v || t[0].texto ? -1 : cual(t[0].s, t[0].n, ORDENES);
@@ -1561,6 +1597,8 @@ struct Interprete {
       case 34: break;
       case 35: piezas(); break;
       case 36: aprende(); break;
+      case 37: habitante(); break;
+      case 38: idea(); break;
       default:
         nOrden = 0;
         return aviso("no conozco la orden", t[0].s, t[0].n);
@@ -1773,6 +1811,33 @@ void Motor::borraElem(int id) {
   refrescaMascaras();
 }
 
+// La materia deja libre su hueco, pero el mundo no la olvida: si algo vuelve a darla, regresa con
+// las leyes que le tocan por naturaleza. Falso si es de este universo y otras leyes la nombran.
+bool Motor::olvidaElem(int id) {
+  const int n = enBiblioteca(elem[id].nombre, largo(elem[id].nombre));
+  const u8 cod = (u8)(n < 0 ? 0 : TARDIO | n);
+  for (int k = 0; k < nComodin; k++)
+    if (comodin[k].a == id) return false;
+  bool nombrada = false;
+  auto mira = [&](u8& q, bool cambia) {
+    if (q != id) return;
+    nombrada = true;
+    if (cambia) q = cod;
+  };
+  for (int v = n < 0 ? 0 : 1; v < 2; v++) {
+    for (int k = 1; k < MAX_ELEM; k++)
+      if (k != id && elem[k].usado) mira(elem[k].muere, v), mira(elem[k].calorEn, v), mira(elem[k].frioEn, v);
+    for (int a = 0; a < MAX_ELEM; a++)
+      for (int b = 0; b < MAX_ELEM; b++)
+        if (a != id && b != id && reac[a][b].prob) mira(reac[a][b].a, v), mira(reac[a][b].b, v);
+    for (Especie& e : esp)
+      if (e.usada) mira(e.come, false), mira(e.deja, v), mira(e.muere, v), mira(e.busca, false), mira(e.evita, false);
+    if (nombrada && n < 0) return false;
+  }
+  borraElem(id);
+  return true;
+}
+
 void Motor::refrescaMascaras() {
   mascDensos = mascLiquidos = mascBlandos = mascSueltos = 0;
   mascGases = 1;
@@ -1893,6 +1958,8 @@ void Motor::borraTodo() {
     for (int c = 0; c < 3; c++) cieloMeta[k][c] = NOCHE[k][c];
   quitaFuerza();
   quitaPiezas();
+  recuerdos();
+  hab.vivo = false;
   temblor = 0;
   sacudeX = 0;
   for (int c = 0; c < 3; c++) destello[c] = 0;

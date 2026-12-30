@@ -19,6 +19,21 @@ void abreAjustes() {
 }
 void guardaAjustes() { cajon.putBytes("ajustes", &ajustes, sizeof ajustes); }
 
+using namespace demiurgo;
+static bool leeRecuerdos(Recuerdos& r) {
+  return cajon.getBytesLength("alguien") == sizeof r && cajon.getBytes("alguien", &r, sizeof r) == sizeof r;
+}
+void traeRecuerdos() {
+  Recuerdos r;
+  if (leeRecuerdos(r)) universo.recuerda(r);
+}
+void guardaRecuerdos() {
+  Recuerdos antes;
+  const Recuerdos& r = universo.recuerdos();
+  if (r.version != VERSION_RECUERDOS || (leeRecuerdos(antes) && !memcmp(&r, &antes, sizeof r))) return;
+  cajon.putBytes("alguien", &r, sizeof r);
+}
+
 // ---------------------------------------------------------------- estantería
 constexpr int MAX_GUARDADOS = 40, MAX_BYTES = 6000;
 static bool hayDisco = false;

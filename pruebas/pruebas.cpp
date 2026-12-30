@@ -129,6 +129,7 @@ struct Caso {
 
 // ================================================================ física
 static const char* ORILLAS = "UNIVERSO \"\"\nELEMENTO orilla solido\nPINTA orilla rect 0 74 22 100\nPINTA orilla rect 78 74 100 100\n";
+static const char* CASA = "UNIVERSO \"\"\nPINTA tierra terreno 85 7\nHABITANTE\n";
 static const char* DIEZ = "PIEZAS 10 largo=6,8,6,4,6,8,6,8,6,6\nAPRENDE puente\n";
 static bool seQueja(Mundo& w, const char* parte) {
   for (auto& e : w.errores)
@@ -165,6 +166,108 @@ static std::vector<Caso> FISICA = {
          luego += a.fallos - antes;
        }
        VER(luego * 2 < primero, N(primero) + N(luego));
+     }},
+    {"quien vive aquí construye, no se queja y no agota las materias", [] {
+       for (int s = 1; s <= 3; s++) {
+         Mundo w(s == 3 ? 97 : 160, s == 3 ? 61 : 120, 200, s * 31);
+         w.di(CASA);
+         int menos = 15;
+         for (int k = 0; k < 14; k++) {
+           w.pasa(30).pinta();
+           int libres = 0;
+           for (int i = 1; i < MAX_ELEM; i++) libres += !w.m->nombreElem(i);
+           menos = menor(menos, libres);
+           if (k == 5) w.di("IDEA mundo");
+         }
+         const Recuerdos& r = w.m->recuerdos();
+         sinErrores(w);
+         VER(r.obras >= 4, N(r.obras));
+         VER(w.m->signos().pct[MAX_ELEM + MAX_ESP + 7] == r.obras);
+         VER(largo(r.nombre) >= 4);
+       }
+     }},
+    {"si le rompes algo se enfada y se fía menos; si le regalas oro, al revés", [] {
+       int mas = 0, menos = 0, rabia = 0;
+       for (int s = 1; s <= 4; s++) {
+         Mundo w(160, 120, 200, s * 977);
+         w.di(CASA);
+         const Habitante& a = w.m->habitante();
+         const Casa* z = nullptr;
+         for (int k = 0; k < 90 * TPS && !z; k++) {
+           w.m->tick();
+           for (const Casa& c : a.casa)
+             if (c.viva) z = &c;
+         }
+         VER(z);
+         if (!z) continue;
+         w.pasa(5);
+         const float antes = a.confianza;
+         const int x = z->x + a.lado;  // el muro: en medio puede haber un arco
+         for (int k = 0; k < TPS; k++) w.m->toque(80, 6, true), w.m->tick();
+         w.m->toque(80, 6, false);
+         w.pasa(0.1f);
+         mas += a.confianza > antes;
+         w.pasa(20);
+         const float luego = a.confianza;
+         for (int k = 0; k < 2 * TPS; k++) w.m->toque(x, z->base - 8 - (k & 7), true), w.m->tick();
+         w.m->toque(x, z->base - 6, false);
+         w.pasa(0.1f);
+         menos += a.confianza < luego;
+         rabia += a.rabia > 0.2f;
+       }
+       VER(mas == 4, N(mas));
+       VER(menos == 4, N(menos));
+       VER(rabia == 4, N(rabia));
+     }},
+    {"se acuerda de todo aunque cambie el mundo o se apague", [] {
+       Mundo w, otra;
+       w.di(CASA).pasa(60);
+       const Recuerdos r = w.m->recuerdos();
+       w.di("UNIVERSO \"otro\"").pasa(3);
+       VER(!w.m->habitado());
+       w.di(CASA).pasa(2);
+       VER(w.m->habitado());
+       VER(!strcmp(w.m->recuerdos().nombre, r.nombre), r.nombre);
+       otra.m->recuerda(r);
+       otra.di(CASA).pasa(1);
+       const Recuerdos& q = otra.m->recuerdos();
+       VER(!strcmp(q.nombre, r.nombre) && q.obras == r.obras && q.tono == r.tono);
+       int d = 0;
+       for (int k = 0; k < N_RASGO; k++) d += abs(q.propio[k] - r.propio[k]);
+       VER(d <= N_RASGO, N(d));
+       Recuerdos roto;
+       memset(&roto, 0xEE, sizeof roto);
+       roto.version = VERSION_RECUERDOS;
+       otra.m->recuerda(roto);
+       otra.di(CASA).pasa(90).pinta();
+       sinErrores(otra);
+       otra.di("HABITANTE nuevo nombre=\"Lumi\"");
+       VER(!strcmp(otra.m->recuerdos().nombre, "Lumi"));
+       VER(otra.m->recuerdos().obras == 0);
+     }},
+    {"una idea pesa, pero no manda", [] {
+       int con = 0, sin = 0;
+       for (int s = 1; s <= 24; s++)
+         for (int v = 0; v < 2; v++) {
+           Mundo w(97, 61, 60, s * 53);
+           w.di(CASA);
+           if (v) w.di("IDEA piramide");
+           const Habitante& a = w.m->habitante();
+           for (int k = 0; k < 60 * TPS && !(a.proyecto == P_LEVANTA && a.fase == 1); k++) w.m->tick();
+           (v ? con : sin) += a.idea.cuerpo == 1;
+         }
+       VER(con > sin + 4, N(con) + N(sin));
+       VER(con < 24, N(con));
+       Mundo w;
+       w.di("UNIVERSO \"\"\nIDEA castillo");
+       VER(seQueja(w, "no vive nadie"));
+       w.di(CASA).di("IDEA patata");
+       VER(seQueja(w, "no conozco esa idea"));
+       char b[300];
+       VER(w.m->cuentaHabitante(b, sizeof b) < 280 && strstr(b, "hace="), b);
+       VER(w.m->cuentaHabitante(b, 20) == 19);
+       w.di("QUITA habitante").pasa(1);
+       VER(!w.m->habitado());
      }},
     {"las piezas no se quedan en el aire ni se salen", [] {
        Mundo w(320, 240);
@@ -965,7 +1068,7 @@ static int bombardeo(u32 semilla, double segundos, int c, char** v) {
   z.semilla(semilla * 7919 + 17);
   static const char* const PIEZAS[] = {
       "UNIVERSO", "CIELO", "LUZ", "TEMPERATURA", "BORDE", "ESPEJO", "GRAVEDAD", "ELEMENTO", "REACCION", "CRIATURA", "ATRAE", "NACE", "PINTA", "DIBUJA", "EMISOR", "FUERZA", "VIENTO", "FIGURA",
-      "EXPLOTA", "TIEMBLA", "EXCITA", "DESTELLO", "DI", "TITULO", "PREGUNTA", "CALLA", "PAUSA", "DEDO", "QUITA", "CADA", "TRAS", "CUANDO", "SI", "REPITE", "HAZ", "PIEZAS", "APRENDE puente", "largo=2,10,4", "{fallos}", "cerrado>0", "toque", "agua", "lava", "fuego",
+      "EXPLOTA", "TIEMBLA", "EXCITA", "DESTELLO", "DI", "TITULO", "PREGUNTA", "CALLA", "PAUSA", "DEDO", "QUITA", "CADA", "TRAS", "CUANDO", "SI", "REPITE", "HAZ", "PIEZAS", "APRENDE puente", "largo=2,10,4", "{fallos}", "cerrado>0", "HABITANTE", "HABITANTE nuevo", "IDEA castillo marmol alto", "IDEA mundo", "IDEA derriba", "animo<50", "toque", "agua", "lava", "fuego",
       "arena", "madera", "neurona", "nuevo", "vacio", "pez", "pajaro", "oveja", "bicho", "tiburon", "solido", "polvo", "liquido", "gas", "todo", "rect", "circulo", "anillo", "poligono", "terreno",
       "techo", "manchas", "puntos", "texto", "formula", "brotes", "arbol", "\"HOLA\"", "\"¿qué? {agua} {reloj}\"", "\"sin(x*9+t)\"", "\"r-0.5\"", "\"..#|###\"", "\"", "50", "-20", "1e9", "99999999",
       "0", "0.5", "x=50", "y=1/0", "r=30", "c=#ff00aa,#123", "c=azul", "vida=2>humo", "vida=0.01>agua", "luz=9", "pulso=8", "d=0", "d=100", "cae=8", "fluye=12", "calor=10>vapor", "frio=50>hielo",

@@ -397,6 +397,35 @@ def portal(p):
     bien("se reinicia y usa la red y la clave tal como se escribieron")
 
 
+vecino = {}
+
+
+def vive(p):
+    """Quien vive dentro está en su casa al encenderla, y hace su vida."""
+    p.hasta(r"^H id=", 20)
+    p.hasta(r"^C alguien$", 25)
+    p.di("!hola")
+    vecino["nombre"] = p.hasta(r"^V nombre=(\S+) animo=\d+ confianza=\d+ ", 20).group(1)
+    p.hasta(r"^V .* hace=levanta ", 40)
+    p.di("IDEA mundo", "IDEA mundo", "IDEA mundo")
+    p.hasta(r"^V .* obras=[1-9]", 60)
+    p.hasta(r"^V .* mundos=[1-9]", 90)
+    p.di("!estado")
+    m = p.hasta(r"^I memoria libre (\d+),.* pilas (\d+)", 20)
+    assert int(m.group(2)) > 1200, m.group(0)
+    assert not any(l.startswith("E ") for l in p.lineas), [l for l in p.lineas if l.startswith("E ")]
+    bien(f"en casa vive {vecino['nombre']}: levanta obras y empieza mundos (le sobran {m.group(2)} bytes de pila)")
+
+
+def sigue_vivo(p):
+    p.hasta(r"^H id=", 20)
+    p.hasta(r"^C alguien$", 25)
+    p.di("!hola")
+    m = p.hasta(r"^V nombre=(\S+) .* obras=(\d+)", 20)
+    assert m.group(1) == vecino["nombre"], (m.group(1), vecino)
+    bien("tras un apagón sigue siendo el mismo")
+
+
 def router(p):
     """Se va la luz: el router tarda en volver."""
     p.hasta(r"^I conectada a ", 25)
@@ -441,9 +470,11 @@ def ronda(*partes, **placa):
 if __name__ == "__main__":
     if not QEMU:
         sys.exit("Falta el emulador: https://github.com/espressif/qemu/releases (qemu-xtensa-softmmu). Pon su ruta en QEMU.")
-    with ThreadPoolExecutor(4) as varias:
+    # Más placas a la vez de las que el ordenador puede mover pierden líneas del puerto serie.
+    with ThreadPoolExecutor(max(1, min(4, (os.cpu_count() or 2) - 1))) as varias:
         for r in [varias.submit(ronda, conversa, guarda, tras_apagon),
                   varias.submit(ronda, portal, router),
+                  varias.submit(ronda, vive, sigue_vivo),
                   varias.submit(ronda, reconoce("ST7789, no contesta"), boton, recuerda, calibra, chip=D0WDR2, pantalla=2),
                   varias.submit(ronda, reconoce("ILI9341, contesta 000000 y 006100"), otro_panel, chip=D0WD, pantalla=1),
                   varias.submit(ronda, reconoce("ST7789, contesta 858552 y 006100")),

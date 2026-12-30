@@ -100,9 +100,10 @@ $('repite').addEventListener('click', () => reparte(true));
 function resumen() {
   const [d] = vivas(), l = [];
   if (d) {
-    const { nombre, signos: s } = d.placa;
+    const { nombre, signos: s, alguien } = d.placa;
     l.push(`Placa ${d.id}, universo "${nombre}"${s ? `, ${s.tiempo} s de vida, ${s.calor} °C, cambio ${s.cambio} %, ${s.quieto} s quieto` : ''}.`);
     if (s) l.push('Materias: ' + (s.materias.map(([n, v]) => `${n} ${v} %`).join(', ') || 'ninguna'), 'Criaturas: ' + (s.seres.map(([n, v]) => `${n} ${v}`).join(', ') || 'ninguna'));
+    if (alguien) l.push(`Quien vive ahí: ${alguien}`);
     if (d.errores.length) l.push('No se entendió: ' + d.errores.join(' / '));
   } else l.push(`Sin placa conectada. En la página: "${$('nombre').textContent}".`);
   if (carta) l.push(`Última carta: ${carta.n}.`);

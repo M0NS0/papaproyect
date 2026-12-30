@@ -72,6 +72,11 @@ static void cuentaSignos() {
   n = 0;
   for (int i = 0; i < MAX_ESP && n < (int)sizeof c - 20; i++)
     if (universo.nombreEsp(i) && s.pct[MAX_ELEM + i] > 0) n += snprintf(c + n, sizeof c - n, "%s%s:%d", n ? "," : "", universo.nombreEsp(i), (int)s.pct[MAX_ELEM + i]);
+  if (universo.habitado()) {
+    char v[280];
+    universo.cuentaHabitante(v, sizeof v);
+    dice("V %s", v);
+  }
   dice("S t=%d calor=%d cambio=%d quieto=%d vivos=%d sala=%d m=%s s=%s u=%s", (int)universo.tiempo(), (int)s.calor, (int)s.cambio, (int)s.quieto, s.vivos,
        (int)universo.sala, m, c, universo.nombreUniverso());
 }
@@ -328,6 +333,7 @@ void setup() {
   instinto.semilla(esp_random());
   randomSeed(esp_random());
   abreMemoria();
+  traeRecuerdos();
   abreEnlace();
   cuentaPlaca();
   saluda();
@@ -356,8 +362,11 @@ void loop() {
   cuentaEventos();
   pasos++;
 
-  if (intro) {  // en cuanto termina la entradilla, el primer universo
-    if (universo.tiempo() > 1 && !universo.ocupado()) intro = false, cargaOtro();
+  if (intro) {  // en cuanto termina la entradilla, a casa de quien vive aquí
+    if (universo.tiempo() > 1 && !universo.ocupado()) {
+      intro = false;
+      if (!cargaUniverso("alguien")) cargaOtro();
+    }
   } else {
     // Lo que dicta la mente o la persona se respeta: el instinto calla cinco minutos. Después
     // vuelve a hacer de las suyas y, si el universo se agota, pide relevo a quien esté atento;
@@ -379,6 +388,10 @@ void loop() {
     segundo = ya;
     if (escuchan()) cuentaSignos();
   }
+  // Quien vive aquí se guarda a los treinta segundos y luego cada dos minutos. Mientras se graba
+  // la flash el chip no atiende al cable, así que se espera a que nadie esté dictando.
+  static uint32_t guardado = ya - 90000;
+  if (ya - guardado > 120000 && ya - oido > 1500 && !guardando()) guardado = ya, guardaRecuerdos();
   // Ritmo: si no llega, el universo va a cámara lenta en vez de a tirones.
   proximo += 1000000 / TPS;
   const int32_t falta = (int32_t)(proximo - micros());

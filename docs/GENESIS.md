@@ -104,7 +104,7 @@ ATRAE rojo azul -30
 - `EMISOR materia x y ritmo=60 vx=0 vy=0 abre=0 ancho=0 dura=s` chorro continuo de materia o criaturas; `ritmo` por segundo, `vy` negativo lanza hacia arriba, `abre` lo dispersa, `ancho` lo reparte en % de la pantalla (lluvia: `EMISOR agua 50 0 ritmo=300 ancho=100`). `x` e `y` pueden moverse: `x=50+40*sin(t)`.
 - `VIENTO dx dy` y `VIENTO no`. `FUERZA "fx" "fy"` empuja lo ligero, lo que vuela y lo que flota: remolino `FUERZA "-y*2" "x*2"`.
 - `EXPLOTA x y r [materia]`, `TIEMBLA fuerza segundos`, `DESTELLO #color`, `EXCITA x y r` enciende la neurona.
-- `QUITA cosas`: una materia, una criatura, `emisores`, `reglas`, `criaturas`, `textos`, `fuerza`, `piezas` o `todo`.
+- `QUITA cosas`: una materia, una criatura, `emisores`, `reglas`, `criaturas`, `textos`, `fuerza`, `piezas`, `habitante` o `todo`.
 
 ## Piezas y un aprendiz
 
@@ -113,6 +113,19 @@ ATRAE rojo azul -30
 `APRENDE puente` pone a alguien a moverlas para unir dos orillas: dos plataformas sólidas a la misma altura, una pegada a cada lado, con un hueco de unos 20 pivotes (cada pivote mide un 2,8 % del ancho). Nadie le dice cómo. Prueba, falla, apunta hasta dónde aguanta cada pieza y corrige el pulso; tras siete fallos todo se derrumba y empieza otra época con lo que sabe. Las barras que salen bajo la pieza son lo que cree que pasará en cada sitio. El dedo sopla la pieza que está cayendo. Repetir `APRENDE puente` lo tira y lo rehace sin olvidar.
 
 En fórmulas y textos: `intentos`, `fallos`, `puestas`, `epoca` y `cerrado` (1 cuando el puente está hecho). Da para contar su historia: `CUANDO cerrado>0 HAZ DI "Lo logró en {epoca} épocas."`. Para que necesite las diez, que haga falta llegar lejos con todas: `largo=6,8,6,4,6,8,6,8,6,6`.
+
+## Alguien que vive ahí
+
+`HABITANTE` trae a alguien al mundo: un ser de luz con nombre, carácter y gustos propios, que nadie dirige. Se aburre, se siente solo, se cansa, se enfada y tiene miedo, y según eso decide si levanta algo, planta, hace llover, trae animales, derriba, juega, duerme o empieza el mundo de nuevo. Sus obras se las imagina él. Lleva también el cielo, el día y la noche. Necesita suelo (`tierra`, `arena`, `roca`, `nieve`…) y sitio por encima; no hace falta más: con `CIELO`, un `terreno` y `HABITANTE` hay para siempre. `HABITANTE nuevo nombre="Lumi"` hace que venga otro que no recuerda nada.
+
+El dedo no le da órdenes. En el aire suelta oro, que él recoge y usa. Sobre una obra, la desmorona. A él se le acaricia dejando el dedo quieto encima, y golpear la pantalla le asusta. De todo eso aprende qué te gusta, y cuánto fiarse de ti.
+
+`IDEA castillo marmol alto` le sugiere algo. Pesa en lo próximo que decida, pero hará lo que quiera. Entiende:
+
+- cómo: `alto ancho luz`; cuerpo `torre piramide montana castillo arco cupula`; remate `terraza tejado almenas boveda aguja faro`; materia `piedra ladrillo madera marmol metal musgo suya oro`
+- qué hacer: `construye planta llueve vida derriba juega duerme llama mira arregla mundo`
+
+En fórmulas y textos: `animo` y `confianza` (0..100) y `obras`. Es su casa: con él, usa `IDEA` antes que `PINTA` o `EXPLOTA`, no cambies el `DEDO` y déjale materias libres, que inventa las suyas.
 
 ## Tiempo y reflejos
 

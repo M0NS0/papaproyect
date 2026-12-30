@@ -249,6 +249,9 @@ class Mundo {
     }
     this.e.paso(n);
   }
+  // Quien vive en la pantalla sigue siendo el mismo en la próxima visita.
+  get recuerdos() { return [...new Uint8Array(this.e.memory.buffer, this.e.recuerdos(), this.e.tamRecuerdos())]; }
+  set recuerdos(r) { if (Array.isArray(r) && r.length === this.e.tamRecuerdos()) this.mete(Uint8Array.from(r)), this.e.recuerda(); }
   olvida() { this.pendiente = new Uint8Array(0); this.e.vacia(); }
   texto(p) {
     if (!p) return '';
@@ -337,7 +340,12 @@ function cuadro(ahora) {
   if (ahora - segundo > 1000) segundo = ahora, cadaSegundo(ahora);
 }
 function cadaSegundo(ahora) {
-  if (ahora - minuto > 60000) minuto = ahora, mundo.ponHora();
+  if (ahora - minuto > 60000) {
+    minuto = ahora;
+    mundo.ponHora();
+    const r = mundo.recuerdos;
+    if (r[0]) try { localStorage.setItem('demiurgo.alguien', JSON.stringify(r)); } catch {}
+  }
   lectura();
   mundo.e.piensa((placa ? placa.parte.vivo : pidiendo) ? 1 : 0);
   // Si nadie habla con él, el universo improvisa. Es el mismo instinto que lleva la placa.
@@ -439,6 +447,7 @@ async function ponTalla(t) {
   m.e.redonda(t.endsWith('r') ? 1 : 0);
   lienzo.width = w; lienzo.height = h;
   for (const x of ['modulo', 'halo']) $(x).classList.toggle('redonda', t.endsWith('r'));
+  try { m.recuerdos = mundo?.recuerdos || JSON.parse(localStorage.getItem('demiurgo.alguien')); } catch {}
   mundo = m;
   encaja();
 }

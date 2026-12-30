@@ -1,0 +1,6 @@
+UNIVERSO "Alguien"
+CIELO #3a84d6 #84beec #e2f0f6 estrellas=90
+TEMPERATURA 20
+PINTA tierra terreno 85 7
+PINTA hierba terreno 84 7 sobre=vacio densidad=22
+HABITANTE

@@ -24,6 +24,7 @@ Sirve para todo lo que cabe en una pantalla: paisajes, animales, el espacio, el 
 - Cuenta las materias: 15 como mucho, y muchas traen consigo otras (el agua, vapor y hielo; el fuego, humo; la madera, brasa y ceniza).
 - Una fórmula es más corta y más rica que diez rectángulos.
 - No pongas texto en pantalla salvo que haga falta; lo que se ve manda.
+- Si en el estado sale QUIEN VIVE AHÍ, el mundo es suyo: háblale con `IDEA` y poco más, y no lo borres con otro `UNIVERSO` si no te lo piden.
 - Apto para cualquiera que pase por delante.
 
 # Lo que recibes

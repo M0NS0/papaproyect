@@ -32,6 +32,10 @@ done
 wait
 for p in 1 2 3 4; do lanza bombardeo $p "$SEG" universos/*.gen & done
 wait
+# Dos núcleos: uno pinta mientras el otro calcula. Sin detectores, que con ellos no se cruzan.
+g++ -std=c++17 -O2 -pthread -Imotor/src pruebas/hilos.cpp motor/src/*.cpp -o "$D/hilos"
+for p in 1 2; do { "$D/hilos" $p 6 > "$D/salida-hilos-$p.txt" 2>&1 || echo "hilos $p" >> "$D/fallos.txt"; } & done
+wait
 cat "$D"/salida-*.txt
 if [ -e "$D/fallos.txt" ]; then echo "HAY FALLOS EN: $(tr '\n' ';' < "$D/fallos.txt")"; exit 1; fi
 echo "TODO BIEN"

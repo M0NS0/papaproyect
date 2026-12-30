@@ -24,7 +24,7 @@ class Emisora {
 // y si se corta, cierra(). El reloj se puede cambiar: el de una pestaña escondida se duerme.
 export class Placa extends Emisora {
   id = null; w = 0; h = 0; redonda = false; tactil = false; brillo = 100;
-  nombre = ''; signos = null; viva = true;
+  nombre = ''; signos = null; alguien = null; viva = true;
   #cola = []; #enVuelo = 0; #eco = 0; #esperando = 0;
   #resto = ''; #leyes = []; #foto = null; #oido = Date.now(); #saludo = 0; #pulsos = 0; #para;
 
@@ -113,7 +113,8 @@ export class Placa extends Emisora {
         this.#esperando = this.#enVuelo = 0;
         this.#bombea();
         break;
-      case 'U': this.nombre = dato; this.emit('universo', dato); break;
+      case 'V': this.alguien = dato; break;  // cómo está quien vive en la pantalla
+      case 'U': this.nombre = dato; this.alguien = null; this.emit('universo', dato); break;
       case 'S': {
         const s = /^t=(\d+) calor=(-?\d+) cambio=(\d+) quieto=(\d+) vivos=(\d+) sala=(\d+) m=(\S*) s=(\S*) u=(.*)$/.exec(dato);
         if (!s) return;

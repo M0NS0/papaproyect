@@ -64,6 +64,7 @@ void Motor::pintar(int y0, int filas, u16* d, bool inv) {
   } else {
     pintaFranja(y0, filas, d, inv, false);
   }
+  if (hab.vivo) pintaVoz(y0, filas, d, inv);
   pintaTextos(y0, filas, d, inv);
   if (chispa > 0.02f) pintaChispa(y0, filas, d, inv);
 }
@@ -72,6 +73,7 @@ void Motor::pintaFranja(int y0, int filas, u16* d, bool inv, bool vuelta) {
   for (int q = 0; q < filas; q++) pintaFila(vuelta ? h - 1 - (y0 + q) : y0 + q, d + q * w, inv);
   if (nPieza) pintaPiezas(y0, filas, d, inv, vuelta);
   if (nPart) pintaCriaturas(y0, filas, d, inv, vuelta);
+  if (hab.vivo) pintaHabitante(y0, filas, d, inv, vuelta);
   if (espejo & 1)
     for (int q = 0; q < filas; q++) {
       u16* f = d + q * w;
