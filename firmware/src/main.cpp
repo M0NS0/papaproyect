@@ -73,7 +73,7 @@ static void cuentaSignos() {
   for (int i = 0; i < MAX_ESP && n < (int)sizeof c - 20; i++)
     if (universo.nombreEsp(i) && s.pct[MAX_ELEM + i] > 0) n += snprintf(c + n, sizeof c - n, "%s%s:%d", n ? "," : "", universo.nombreEsp(i), (int)s.pct[MAX_ELEM + i]);
   if (universo.habitado()) {
-    char v[280];
+    char v[360];
     universo.cuentaHabitante(v, sizeof v);
     dice("V %s", v);
   }
@@ -384,6 +384,7 @@ void loop() {
   const uint32_t ya = millis();
   if (ya - segundo >= 2000) {
     tps = pasos * 1000.0f / (ya - segundo);
+    universo.holgura = tps / TPS;  // quien vive dentro nota si la placa no llega
     pasos = 0;
     segundo = ya;
     if (escuchan()) cuentaSignos();

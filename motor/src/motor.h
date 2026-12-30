@@ -174,7 +174,7 @@ struct Aprendiz {
   int epoca, intentos, fallos, puestas, seguidos;
   float reloj, orillaX[2], orillaY[2], metaX, metaY, manoX, duda, temblor;
   float desvio, cree, pulso;  // lo que se le va la mano, lo que cree que se le va y lo que le tiembla
-  float si[LARGO_MAX + 1][LARGO_MAX], no[LARGO_MAX + 1][LARGO_MAX];  // veces que vio aguantar y caer cada vuelo
+  Veces si[LARGO_MAX + 1][LARGO_MAX], no[LARGO_MAX + 1][LARGO_MAX];  // veces que vio aguantar y caer cada vuelo
 };
 
 // Alguien que vive en la pantalla (habitante.cpp).
@@ -185,8 +185,12 @@ constexpr int MAX_FAVORITA = 4;  // las que recuerda aunque ya no existan
 constexpr int N_MOTA = 26;       // puñados de materia en el aire
 constexpr u8 VENTANA = 0xFE;
 enum Proyecto : u8 {
-  P_LEVANTA, P_PLANTA, P_LLUEVE, P_VIDA, P_DERRIBA, P_JUEGA, P_DUERME, P_LLAMA, P_MIRA, P_REPARA, P_MUNDO, P_RECOGE, N_PROYECTO, P_NADA
+  P_LEVANTA, P_PLANTA, P_LLUEVE, P_VIDA, P_DERRIBA, P_JUEGA, P_DUERME, P_LLAMA, P_MIRA, P_REPARA, P_MUNDO, P_RECOGE,
+  P_GESTO, P_LEY, P_DIBUJA, P_VETE, P_ESCONDE, P_MUDA, N_PROYECTO, P_NADA
 };
+constexpr int N_VIEJOS = P_GESTO;  // los que ya había cuando se guardaban recuerdos de la versión 1
+enum Clase : u8 { CASA, ESCENA, ARTE, ALQUIMIA, SUENO, N_CLASES };  // de mundos
+constexpr int MAX_GESTO = 80, MAX_VISTO = 24, MAX_TRAZO = 40, N_FORMA = 6;
 enum Caracter : u8 { OSADIA, SOCIABLE, GENIO, ORDEN, N_CARACTER };
 struct Idea { u8 cuerpo, techo, huecos, ancho, alto, m1, m2, m3, azar; };  // en casillas de `lado` átomos
 struct Casa {
@@ -202,28 +206,47 @@ struct Mota {  // posición en 1/16 de átomo, velocidad en 1/32 por paso y edad
   u8 t, elem, modo;
 };
 // Lo que sobrevive a un apagón. La placa lo guarda tal cual.
-constexpr u8 VERSION_RECUERDOS = 1;
+constexpr u8 VERSION_RECUERDOS = 2;
+// Las épocas de un artista: le da por algo y le dura unos cuantos mundos.
+enum Etapa : u8 { E_NINGUNA, E_COLOR, E_NOCHE, E_CLASE, E_ESPEJO, E_MANIA, E_LETRAS, N_ETAPA };
+enum Forma_ : u8 { O_LOBULOS, O_HONDO, O_OJOS, O_GIRO, O_TALLA, O_ADORNO };  // su cuerpo, en seis números
 struct Recuerdos {
   u8 version, tono, confianza, nFavorita;
   char nombre[8];
   u8 caracter[N_CARACTER];
-  i8 propio[N_RASGO], tuyo[N_RASGO], gusto[N_PROYECTO];
+  i8 propio[N_RASGO], tuyo[N_RASGO], gusto[N_VIEJOS];
   u8 nota[MAX_FAVORITA];
   Idea favorita[MAX_FAVORITA];
   u16 obras, rotas, mundos, regalos, golpes, caricias;
+  // --- desde la versión 2. Lo de arriba no se toca: así quien se guardó entonces sigue siendo el mismo.
+  u16 minutos;                                   // los que lleva vivo
+  i8 gustoNuevo[N_PROYECTO - N_VIEJOS], clase[N_CLASES];
+  i8 mana[MAX_GESTO];                            // qué tal se le da cada gesto, y cómo lo recibes
+  u8 visto[MAX_VISTO], iVisto;                   // los últimos mundos, para no repetirse
+  u8 forma[N_FORMA];
+  u8 etapa, etapaTono, etapaQueda, nTrazo;
+  i8 trazo[MAX_TRAZO][2];                        // lo último que has dibujado con el dedo, en % de su tamaño
 };
+constexpr int RECUERDOS_1 = __builtin_offsetof(Recuerdos, minutos);  // lo que medían antes
 struct Habitante {
   Recuerdos r;
-  bool vivo, tocaba, despierta, mar;
-  u8 saluda, proyecto, ultimo, penultimo, fase, modo, piensa, mundo, estrellas, lado;
+  bool vivo, tocaba, despierta, mar, conDia;
+  bool fuera;                                                  // no está
+  u16 suelo;                                                   // de qué es aquí la tierra firme; 0: no hay
+  u8 clase, salida, llamado, nTrazo, iDicha;
+  i16 antojo, antojoGesto, gesto;                              // el mundo y el gesto que se le han metido en la cabeza; el último
+  u8 saluda, proyecto, ultimo, penultimo, fase, modo, piensa, estrellas, lado;
   i8 toco, peor, rota, nueva;
   u16 guarda, basura;                                          // materias que no debe olvidar ahora; las que sobran
   float aburre, solo, cansa, rabia, miedo, animo, confianza;   // 0..1
-  float propio[N_RASGO], tuyo[N_RASGO], capricho[N_RASGO];     // su gusto, el que te supone y el antojo de hoy
-  float gusto[N_PROYECTO], ganas[N_PROYECTO];
+  Gusto propio[N_RASGO], tuyo[N_RASGO], capricho[N_RASGO];     // su gusto, el que te supone y el antojo de hoy
+  Gusto gusto[N_PROYECTO], ganas[N_PROYECTO], ganasClase[N_CLASES];
   float x, y, vx, vy, tx, ty, mx, my, ojoX, ojoY;              // dónde está, adónde va y qué mira
   float zoom, zoomMeta, sueno, pestaneo, caricia, late, golpe, susto;
-  float reloj, espera, edad, dia, noche;
+  float visible, visibleMeta, asoma, giro;                     // cuánto se le ve; segundos que asoma los ojos
+  float reloj, espera, edad, dura, dia, noche, claro;          // claro: la LUZ que ha pedido el mundo
+  float vuelve, presente, cambioAntes, variedadAntes, salaAntes;
+  float trazoPaso, trazoX, trazoY;
   float tocaT, pulsos, ausente, tuX, regaloX, regaloY, regaloT, oro;
   int roto, dado, cursor, sitioX, sitioY, id[5];
   Idea idea, duda[N_DUDA];
@@ -231,14 +254,51 @@ struct Habitante {
   Casa casa[MAX_CASA];
   Mota mota[N_MOTA];
   u8 cielo[3][3];
-  char voz[48];
-  float vozT;
+  char voz[72];
+  u16 dichas[12];                                              // las últimas frases, para no repetirse
+  float vozT, grito, agobio;                                   // agobio: segundos que lleva la placa sin llegar
+};
+
+// La pluma: una TRAZA en curso (pluma.cpp). Las medidas van en radios de la figura.
+constexpr int N_TINTA = 6;
+extern const char* const FIGURAS;
+struct Pluma {
+  bool viva, doble;
+  u8 fig, sim, por, ritmo, nMat, tinta, mat[N_TINTA];
+  i8 sobre;
+  int n, k;
+  float x0, y0, r, g, a[7];     // dónde, cuánto mide, grosor y los números que la hacen única
+  float x, y, vx, vy, px, py;   // lo que lleva entre un punto y otro
+  float vaX, vaY;               // por dónde va, en la pantalla
+  Azar az;
+};
+// Celdas que nacen y mueren según sus vecinas (pluma.cpp).
+constexpr int MAX_CELDAS = 240;
+struct Automata {
+  bool vivo, linea;
+  u8 que, en, deja, lado, cada, reloj;
+  i16 y;
+  u16 nacen, siguen;            // un bit por número de vecinas; en una línea, la regla
+  float resta;
+  u8 antes[MAX_CELDAS / 8], primera[MAX_CELDAS / 8];
+};
+// Quien se inventa las leyes (gramatica.cpp).
+constexpr int N_VAR = 8, N_NIVEL = 6;
+struct Inventor {
+  Azar az;
+  u32 semilla;
+  bool vivo, gesto;
+  u8 nivel, veces[N_NIVEL];
+  i16 mundo;                    // cuál de los del repertorio, o -1
+  const char* donde[N_NIVEL];   // por qué línea va cada norma abierta
+  char var[N_VAR][14], primero[14];
+  u8 pal[10][3];                // 0 tinta, 1..5 vivos, 6 papel, 7..9 cielo
 };
 
 enum TipoRegla : u8 { R_LIBRE, R_CADA, R_TRAS, R_CUANDO, R_TOQUE };
 struct Regla {
   TipoRegla tipo;
-  bool antes;
+  bool antes, gesto;  // gesto: la puso uno, y se irá con él
   float cuando;
   Expresion cond;
   u16 ini, largo;  // cuerpo dentro de textoReglas
@@ -292,7 +352,7 @@ class Motor {
   int encolar(const char* s, int n);   // añade texto en streaming; devuelve cuántos bytes cupieron
   int huecoCola() const { return TAM_COLA - 1 - usadoCola(); }
   void vaciaCola();                    // olvida lo que falte por ejecutar
-  bool ocupado() const { return usadoCola() > 0 || obraViva || disolucion > 0 || pausa > 0; }
+  bool ocupado() const { return usadoCola() > 0 || obraViva || disolucion > 0 || pausa > 0 || pluma.viva || inventor.vivo; }
 
   // --- persona
   void toque(int x, int y, bool pulsado);
@@ -300,6 +360,7 @@ class Motor {
   void inclina(float gx, float gy);    // acelerómetro: hacia dónde cae de verdad (0,1 = placa de pie)
   void piensa(bool si) { pensando = si; }  // mientras la IA piensa, una chispa recorre el borde
   bool redonda = false;                // pantalla circular: aparta los textos de las esquinas
+  float holgura = 1;                   // pasos que da la placa de los que debería: con menos de 1, va a cámara lenta
   float sala = 100;                    // luz de la habitación, 0..100, si la placa tiene sensor
 
   // --- pantalla: rellena `filas` filas desde y0 en RGB565 (invertir = bytes cambiados, para SPI).
@@ -338,8 +399,9 @@ class Motor {
   bool habitado() const { return hab.vivo; }
   const Habitante& habitante() const { return hab; }
   const Recuerdos& recuerdos();             // lo que hay que guardar para que mañana sea el mismo
-  void recuerda(const Recuerdos& r);
+  bool recuerda(const void* r, int n);      // también los de versiones anteriores
   int cuentaHabitante(char* b, int tam) const;
+  const char* nombreHecho() const;
   bool conFuerza() const { return hayFuerza; }
   bool preguntando() const { return nOpcion > 0; }
 
@@ -454,6 +516,11 @@ class Motor {
   Aprendiz apr;
 
   Habitante hab = {};
+  Pluma pluma = {};
+  Automata automata = {};
+  Inventor inventor = {};
+  i16 hecho = -1;                           // el último gesto (o final, desde 256)
+  bool deGesto = false;                     // lo que se ejecuta ahora viene de un gesto
 
   // ---- textos superpuestos
   char narra[160];
@@ -476,7 +543,8 @@ class Motor {
   int censoFila = 0;
   u32 cambios = 0;
   float cambioSuave = 0;
-  Evento evento[8];
+  static constexpr int MAX_EVENTO = 6;
+  Evento evento[MAX_EVENTO];
   int evIni = 0, evFin = 0;
 
   // ---- paleta: r | g<<8 | b<<16 | banderas<<24
@@ -561,15 +629,45 @@ class Motor {
   void derrumba();
   void pintaPiezas(int y0, int filas, u16* d, bool inv, bool vuelta);
 
+  // pluma.cpp
+  void trazaYa(int fig, float x, float y, float r);
+  void pasoPluma();
+  int matPluma(float x, float y);
+  void gota(float x, float y, float g_, int id);
+  void moja(float x, float y, bool raya, float g_, int id);
+  void pasoAutomata();
+
+  // gramatica.cpp
+  bool inventa(int que, const char* tema, int n, u32 semilla_);
+  void pasoInventor();
+  void abre(const char* bloque);
+  int expande(const char* s, const char* fin, char* d, int n, int tam, Azar& z, int prof);
+  void directiva(char* s);
+  void empiezaMundo(int k, u32 semilla_);
+  bool haceGesto(int k, u32 semilla_);  // k < 0: el que sea
+  bool haceFinal(int k, u32 semilla_);
+  static int claseMundo(int k);
+  static const char* nombreMundo(int k);
+  static const char* nombreGesto(int k);
+  static int cuantosMundos();
+  int buscaMundo(const char* s, int n);
+  int buscaGesto(const char* s, int n);
+  static int buscaFinal(const char* s);
+  static int cuantosGestos();
+  int gestoDe(const char* solo, u32 semilla_);  // uno que ahora pueda hacerse; `solo`: entre cuáles
+  void paleta(const char* tipo, int n);
+
   // habitante.cpp
   void habita();
   void naceHabitante();
+  void creceHabitante();
   void pasoHabitante();
   void dedoHabitante();
   void premia(float r);
   void habla(int motivo, float dura);
+  bool di(const char* lineas, float dura);      // una de esas líneas, con sus huecos rellenos
   void hazlo(const char* f, int na = 0, int nb_ = 0, int nc = 0, const char* s = nullptr);
-  void haceSitio(int cuantos);
+  void haceSitio(int cuantos, bool bichos = false);
   int materia(int cual);
   void materiasDe(const Idea& q, int id[5]);
   static int altoTecho(const Idea& q);
@@ -592,7 +690,19 @@ class Motor {
   void empieza(int p);
   void trabaja();
   void termina(float contento);
-  void mundoNuevo();
+  int eligeMundo();
+  void nuevoMundo(int k, u32 semilla_);         // borra y empieza otro, sin moverse él
+  bool imagina(int k, u32 semilla_);            // y además se pone con ello
+  void mundoListo();
+  void sigueLaObra();
+  bool muestraGesto(int k);                     // lo hace, si puede
+  void juzgaGesto();
+  void seVa();
+  void regresa();
+  void pasoAusente();
+  void cambiaCuerpo();
+  void apuntaTrazo();
+  float simpatia(int gesto) const;
   static void colorHabitante(int tono, int v, int* c);
   void tonoHabitante(int* c) const;
   void pintaHabitante(int y0, int filas, u16* d, bool inv, bool vuelta);
@@ -617,7 +727,7 @@ class Motor {
   int renglones(const char* s, int n, int ancho, int esc, i16 (*r)[2], int maxR) const;
 
   // genesis.cpp
-  void borraTodo();
+  void borraTodo(bool conAlguien = false);
   void nuevoUniverso();
   void ponClima(float grados);
   void quitaFuerza();

@@ -197,6 +197,19 @@ inline void ceros(Flot* p, int n) {
   for (int k = 0; k < n; k++) p[k] = 0.0f;
 }
 
+// Posición de s en una lista "alto/arriba,bajo/abajo": 0, 1... o -1.
+inline int cual(const char* s, int n, const char* k) {
+  int grupo = 0;
+  while (*k) {
+    int i = 0;
+    while (i < n && k[i] && s[i] == k[i]) i++;
+    if (i == n && (!k[i] || k[i] == '/' || k[i] == ',')) return grupo;
+    while (*k && *k != '/' && *k != ',') k++;
+    if (*k == ',') grupo++;
+    if (*k) k++;
+  }
+  return -1;
+}
 inline void copiaTexto(char* d, const char* o, int tam) {
   int i = 0;
   for (; i < tam - 1 && o[i]; i++) d[i] = o[i];
@@ -204,5 +217,20 @@ inline void copiaTexto(char* d, const char* o, int tam) {
 }
 inline bool esLetra(char c) { return (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'; }
 inline bool esCifra(char c) { return c >= '0' && c <= '9'; }
+
+// Un número en dos octetos, para tablas de gustos y cuentas: con cuatro cifras sobra.
+template <typename N, int MIL>
+struct Corto {
+  N v;
+  operator float() const { return v * (1.0f / MIL); }
+  Corto& operator=(float f) {
+    v = (N)(f * MIL + (f < 0 ? -0.5f : 0.5f));
+    return *this;
+  }
+  Corto& operator+=(float f) { return *this = (float)*this + f; }
+  Corto& operator*=(float f) { return *this = (float)*this * f; }
+};
+typedef Corto<i16, 10000> Gusto;  // de -3.2 a 3.2
+typedef Corto<u16, 1600> Veces;   // de 0 a 40
 
 }  // namespace demiurgo

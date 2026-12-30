@@ -151,22 +151,29 @@ Se pueden inventar materias, reacciones entre ellas, criaturas con sus gustos y 
 
 ### Alguien vive ahí
 
-En «Alguien» hay un ser con ganas propias. Nace con un nombre, un carácter y unos gustos al azar, distintos en cada placa. Se aburre, se siente solo, se cansa y se enfada, y con eso decide qué hacer: imaginar una torre y levantarla átomo a átomo, plantar, hacer que llueva, derribar lo que ya no le gusta, dormirse encima de su obra preferida o empezar el mundo de cero.
+En «Alguien» no hay nada, solo un ser con ganas propias. Nace con un nombre, un carácter, un cuerpo y unos gustos al azar, distintos en cada placa. Se aburre, se siente solo, se cansa y se enfada, y con eso decide qué hacer. Lo primero, dónde está.
 
-![Imagina, construye, duerme, llama al cristal y se enfada](docs/alguien.png)
+![Doce momentos de cuatro vidas](docs/alguien.webp)
+
+- **Se inventa mundos.** Pueblos, sí, pero también una isla, un hormiguero, una lámpara de lava o un pachinko; cuadros a la manera de Hokusai, Mondrian, Kusama o las cuevas; experimentos con plagas, péndulos y ferrofluido; y, cuando duerme, sueños. Son 120 maneras de empezar, y ninguna sale dos veces igual: cambian la paleta, el terreno, las materias, sus leyes y quién vive allí.
+- **Los cambia y los deshace.** Hace que nieve hacia arriba, inventa una ley o un bicho, dibuja, escribe con un alfabeto suyo, firma. Cuando se cansa de un sitio, lo derrite, se lo come, lo apaga como una tele o pasa página.
+- **No siempre está.** A veces se va. El mundo sigue sin él, y puede que al volver no lo reconozca. Si tocas, a lo mejor vuelve, o solo asoma los ojos.
+- **Va cambiando.** Le dan rachas: una temporada azul, otra de espejos, otra de noche. A veces cambia de cuerpo.
 
 No se le manda. Se le influye:
 
 | Si… | …entonces |
 |---|---|
-| tocas el aire | cae oro; viene a recogerlo, se fía más de ti y corona con él su próxima obra |
-| tocas una obra | se desmorona; se enfada, el cielo se agrisa, y luego la arregla o la derriba |
-| dejas el dedo quieto sobre él | es una caricia; si se fía de ti, se acerca solo |
-| das golpes seguidos | se asusta y huye |
+| tocas el aire | cae oro; se fía más de ti y corona con él su próxima obra |
+| tocas algo sólido | se desmorona; se enfada, y luego lo arregla o lo derriba |
+| dejas el dedo quieto sobre él | es una caricia; si no se fía de ti, primero huye |
+| dibujas de un trazo | se lo queda, y sale en lo que haga después |
+| das golpes seguidos | se asusta |
 | no le haces caso | se acerca al cristal y llama; si no contestas, cada vez llama menos |
+| lo encuentras cuando se esconde | le encanta |
 | apagas la luz de la habitación | le entra sueño (en placas con sensor de luz) |
 
-Aprende qué te gusta. En doce vidas simuladas de 25 minutos, si alguien le regalaba oro por las obras que dan luz, acababan siendo dos de cada tres; sin nadie, una de cada tres; y si se las rompían, una de cada cuatro. Lo que sabe se guarda en la placa cada dos minutos, así que al encenderla sigue siendo el mismo. Al arrancar, la placa va a su casa y se queda. El botón BOOT lleva a los demás universos.
+Aprende qué te gusta. En doce vidas simuladas de 40 minutos, si alguien lo acariciaba cuando hacía cuadros, acababa dedicándoles el 57 % del tiempo; sin nadie, el 22 %; y si se los rompían, el 8 %. Lo que sabe se guarda en la placa cada dos minutos, así que al encenderla sigue siendo el mismo, aunque se despierte en otro sitio. Al arrancar, la placa va con él y se queda. El botón BOOT lleva a los demás universos.
 
 Con la página de la sesión, «Copiar cómo va, para Claude» cuenta también cómo está. Claude le puede sugerir ideas, no darle órdenes.
 

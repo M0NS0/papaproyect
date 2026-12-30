@@ -251,7 +251,7 @@ class Mundo {
   }
   // Quien vive en la pantalla sigue siendo el mismo en la próxima visita.
   get recuerdos() { return [...new Uint8Array(this.e.memory.buffer, this.e.recuerdos(), this.e.tamRecuerdos())]; }
-  set recuerdos(r) { if (Array.isArray(r) && r.length === this.e.tamRecuerdos()) this.mete(Uint8Array.from(r)), this.e.recuerda(); }
+  set recuerdos(r) { if (Array.isArray(r) && r.length <= this.e.tamRecuerdos()) this.mete(Uint8Array.from(r)), this.e.recuerda(r.length); }
   olvida() { this.pendiente = new Uint8Array(0); this.e.vacia(); }
   texto(p) {
     if (!p) return '';

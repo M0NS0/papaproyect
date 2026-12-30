@@ -17,20 +17,6 @@ static bool es(const char* s, int n, const char* k) {
   while (i < n && k[i] && s[i] == k[i]) i++;
   return i == n && !k[i];
 }
-// Posición de s en una lista "alto/arriba,bajo/abajo": 0, 1... o -1.
-static int cual(const char* s, int n, const char* k) {
-  int grupo = 0;
-  while (*k) {
-    int i = 0;
-    while (i < n && k[i] && s[i] == k[i]) i++;
-    if (i == n && (!k[i] || k[i] == '/' || k[i] == ',')) return grupo;
-    while (*k && *k != '/' && *k != ',') k++;
-    if (*k == ',') grupo++;
-    if (*k) k++;
-  }
-  return -1;
-}
-
 static char sinAcento(int c) {
   if (c < 128) return (char)(c >= 'A' && c <= 'Z' ? c + 32 : c);
   switch (c) {
@@ -1221,6 +1207,7 @@ struct Interprete {
     r.tipo = tipo == 0 ? R_CADA : tipo == 1 ? R_TRAS : toque ? R_TOQUE : R_CUANDO;
     r.cond = e;
     r.antes = false;
+    r.gesto = m.deGesto;
     r.ini = (u16)m.usadoReglas;
     r.largo = (u16)nb_;
     copia(m.textoReglas + m.usadoReglas, cu, nb_);
@@ -1308,11 +1295,112 @@ struct Interprete {
                          "alto/grande,ancho,luz/ventanas,torre/casa,piramide,montana/cono,castillo/puerta,arco/puente,cupula/iglu,"
                          "terraza,tejado,almenas,boveda,aguja,faro,piedra,ladrillo,madera,marmol,metal,musgo,suya,oro/dorado,"
                          "construye/levanta,planta/arbol/jardin,llueve/lluvia/agua,vida/animales,derriba/rompe/destruye,juega/fiesta,duerme,llama/saluda,"
-                         "mira,arregla/repara,mundo/empieza");
-      if (k < 0) aviso("no conozco esa idea", q->s, q->n);
-      else m.sugiere(k, 1), algo = true;
+                         "mira,arregla/repara,mundo/empieza,recoge,cambia/haz,inventa/ley,dibuja/pinta/escribe,vete/largo,escondete/escondite,muda/cuerpo,"
+                         "pueblo,escena/minimundo,arte/cuadro,alquimia/experimento,sueno");
+      if (k >= 0) m.sugiere(k, 1), algo = true;
+      else if (cual(q->s, q->n, "ven/vuelve") >= 0) m.hab.vuelve = menor(m.hab.vuelve, 2.0f), algo = true;
+      else if (m.buscaMundo(q->s, q->n) >= 0) m.hab.antojo = (i16)m.buscaMundo(q->s, q->n), m.hab.ganas[P_MUNDO] = 0.9f, algo = true;
+      else if (m.buscaGesto(q->s, q->n) >= 0) m.hab.antojoGesto = (i16)m.buscaGesto(q->s, q->n), m.hab.ganas[P_GESTO] = 0.9f, algo = true;
+      else aviso("no conozco esa idea", q->s, q->n);
     }
     if (!algo && !fallo) aviso("que idea?");
+  }
+
+  // TRAZA oro,cristal rosa 50 50 40 n=900 grosor=1.4 sim=6 doble por=radio sobre=agua
+  void traza() {
+    Trozo* q = suelto();
+    if (!q) return aviso("escribe TRAZA materia figura x y r");
+    u8 mat[N_TINTA];
+    int n = 0, fig = -1;
+    for (; q && fig < 0; q = fig < 0 ? suelto() : q) {
+      if (n && (fig = cual(q->s, q->n, FIGURAS)) >= 0) break;
+      if (n && m.buscaElem(q->s, q->n) <= 0 && enBiblioteca(q->s, q->n) < 0) return aviso("no conozco esa figura", q->s, q->n);
+      const int k = elem(q->s, q->n);
+      if (k < 0) return;
+      if (n < N_TINTA) mat[n++] = (u8)k;
+    }
+    if (fig < 0) return aviso("que figura?");
+    if (!m.tejiendo && m.pluma.viva) {  // un reflejo no le quita la pluma a nadie
+      for (int i = 1; i < nt; i++) t[i].usado = true;
+      return;
+    }
+    const float x = X(num("x", 50)), y = Y(num("y", 50)), r = mayor(R(num("r/radio", 45)), 3.0f);
+    m.trazaYa(fig, x, y, r);
+    Pluma& p = m.pluma;
+    for (int k = 0; k < n; k++) p.mat[k] = mat[k];
+    p.nMat = (u8)n;
+    p.n = (int)entre(numClave("n/puntos", (float)p.n), 2.0f, 20000.0f);
+    p.ritmo = (u8)entre(numClave("ritmo/prisa", (float)p.ritmo), 1.0f, 200.0f);
+    p.g = entre(numClave("g/grosor", p.g), 0.2f, 20.0f);
+    p.sim = (u8)entre(numClave("sim/simetria/petalos", 1), 1.0f, 16.0f);
+    if ((q = clave("por/color"))) {
+      const int k = cual(q->v, q->nv, "paso/tiempo,radio,angulo,ruido,trazo,turno,alto,azar");
+      if (k < 0) aviso("por: paso, radio, angulo, ruido, trazo, turno, alto o azar");
+      else p.por = (u8)k;
+    }
+    if ((q = clave("sobre/en"))) p.sobre = (i8)elem(q->v, q->nv);
+    if ((q = clave("semilla"))) {
+      p.az.semilla(revuelve((u32)entero(valor(q->v, q->nv, 1)) + 77u));
+      for (float& z : p.a) z = p.az.real();
+    }
+    if ((q = clave("variante"))) p.a[2] = entre(valor(q->v, q->nv, 50) * 0.01f, 0.0f, 0.999f);
+    if ((q = suelto())) {
+      if (cual(q->s, q->n, "doble/espejo") < 0) return aviso("no entiendo", q->s, q->n);
+      p.doble = true;
+    }
+    if (!fallo) p.viva = true;
+  }
+
+  // AUTOMATA musgo B3/S23 en=vacio deja=ceniza lado=2 cada=4 dura=20   ·   AUTOMATA cristal 110
+  void automata() {
+    Automata& a = m.automata;
+    Trozo* q = suelto();
+    if (!q) return aviso("escribe AUTOMATA materia B3/S23");
+    if (cual(q->s, q->n, "no/nada") >= 0) {
+      a.vivo = false;
+      return;
+    }
+    const int que = elem(q->s, q->n);
+    if (que <= 0) return;
+    q = suelto();
+    if (!q || q->texto || !q->n) return aviso("falta la regla: B3/S23, o de 0 a 255");
+    u16 v[2] = {0, 0};
+    bool linea = esCifra(*q->s);
+    for (int i = 0; i < q->n; i++) linea |= q->s[i] == '(';  // rnd(18,254) también es un número
+    if (linea) v[0] = (u16)entre(valor(q->s, q->n, 90), 0.0f, 255.0f);
+    else {
+      int s = -1;
+      for (int i = 0; i < q->n; i++) {
+        const char c = q->s[i];
+        if (c == 'b') s = 0;
+        else if (c == 's') s = 1;
+        else if (c >= '0' && c <= '8' && s >= 0) v[s] |= (u16)(1u << (c - '0'));
+        else if (c != '/') return aviso("la regla va como B3/S23", q->s, q->n);
+      }
+      if (s < 0) return aviso("la regla va como B3/S23", q->s, q->n);
+    }
+    a.vivo = false;
+    a.linea = linea;
+    a.que = (u8)que, a.nacen = v[0], a.siguen = v[1];
+    a.en = a.deja = 0;
+    if ((q = clave("en/sobre"))) a.en = (u8)mayor(elem(q->v, q->nv), 0);
+    if ((q = clave("deja"))) a.deja = (u8)mayor(elem(q->v, q->nv), 0);
+    const int minimo = mayor((m.w + MAX_CELDAS - 1) / MAX_CELDAS, (int)(menor(m.w, m.h) * 0.0042f + 0.5f));
+    a.lado = (u8)entre((int)(numClave("lado/celda", 1) * menor(m.w, m.h) * 0.01f + 0.5f), minimo, 40);
+    a.cada = (u8)entre(numClave("cada", linea ? 2 : 6), 1.0f, 200.0f);
+    a.resta = entre(numClave("dura", 0), 0.0f, 3600.0f);
+    a.y = 0, a.reloj = 0;
+    if (a.que == a.en || a.que == a.deja) return aviso("en= y deja= tienen que ser otra materia");
+    if (!fallo) a.vivo = true;
+  }
+
+  // INVENTA [mundo|gesto|final] [cual] [semilla=n]
+  void inventa() {
+    Trozo* q = suelto();
+    const int que = q ? cual(q->s, q->n, "mundo/escena,gesto/cambio,final/fin") : -1;
+    if (que >= 0) q = suelto();
+    const float s = numClave("semilla", 0);
+    if (!m.inventa(que, q ? q->s : "", q ? q->n : 0, (u32)entero(absf(s)))) aviso("eso no se imaginarlo", q ? q->s : "", q ? q->n : 0);
   }
 
   void quita() {
@@ -1320,10 +1408,10 @@ struct Interprete {
     bool algo = false;
     while ((q = suelto())) {
       algo = true;
-      switch (cual(q->s, q->n, "reglas/reflejos/regla,emisores/emisor,criaturas/seres,fuerza/viento/fuerzas,textos/texto/narracion,todo/materia,figura/figuras,estrellas,piezas/pieza,habitante/alguien")) {
+      switch (cual(q->s, q->n, "reglas/reflejos/regla,emisores/emisor,criaturas/seres,fuerza/viento/fuerzas,textos/texto/narracion,todo/materia,figura/figuras,estrellas,piezas/pieza,habitante/alguien,automata/celulas,trazo/pluma")) {
         case 0:
-          for (int i = 0; i < MAX_REGLA; i++) m.regla[i].tipo = R_LIBRE;
-          m.usadoReglas = 0;
+          for (int i = 0; i < MAX_REGLA; i++)
+            if (m.regla[i].gesto || !m.deGesto) m.quitaRegla(i);  // un gesto solo recoge lo suyo
           break;
         case 1:
           for (int i = 0; i < MAX_EMISOR; i++) m.emisor[i].vivo = false;
@@ -1349,6 +1437,8 @@ struct Interprete {
         case 7: m.nEstrellas = 0; break;
         case 8: m.quitaPiezas(); break;
         case 9: m.recuerdos(), m.hab.vivo = false, m.dedoModo = D_MUEVE; break;
+        case 10: m.automata.vivo = false; break;
+        case 11: m.pluma.viva = false; break;
         default: {
           const int id = m.buscaElem(q->s, q->n), sp = id < 0 ? m.buscaEsp(q->s, q->n) : -1;
           if (id > 0) m.borraElem(id);
@@ -1395,6 +1485,7 @@ struct Interprete {
         m.cieloMeta[0][k] = c[0][k];
         m.cieloMeta[2][k] = c[n - 1][k];
         m.cieloMeta[1][k] = n == 3 ? (float)c[1][k] : (c[0][k] + c[n - 1][k]) * 0.5f;
+        for (int i = 0; i < 3; i++) m.hab.cielo[i][k] = (u8)m.cieloMeta[i][k];  // el de día, si aquí hay días
       }
     }
     if (Trozo* q = clave("estrellas")) {
@@ -1403,6 +1494,7 @@ struct Interprete {
         m.estrella[i][0] = (u16)m.azar.hasta(m.w);
         m.estrella[i][1] = (u16)m.azar.hasta(m.h);
       }
+      m.hab.estrellas = (u8)m.nEstrellas;
     }
   }
 
@@ -1457,7 +1549,8 @@ struct Interprete {
         "fuerza/campo,viento,figura/formacion,explota/explosion,tiembla/terremoto,"          // 20..24
         "excita,destello/relampago/flash,di/narra/dice,titulo,pregunta,"                     // 25..29
         "calla/silencio,pausa/espera,dedo/tactil,quita/borra/elimina,haz,"                   // 30..34
-        "piezas/pieza/bloques,aprende/construye,habitante/alguien,idea/sugiere";              // 35..38
+        "piezas/pieza/bloques,aprende/construye,habitante/alguien,idea/sugiere,"              // 35..38
+        "traza/trazo/pluma,automata/celulas,inventa/imagina";                                // 39..41
     orden_ = t[0].s;
     nOrden = t[0].n;
     const int c = t[0].v || t[0].texto ? -1 : cual(t[0].s, t[0].n, ORDENES);
@@ -1468,12 +1561,13 @@ struct Interprete {
         // Con comillas vacías el universo empieza sin título ni aviso: es una entradilla.
         if (!texto(b, sizeof b) && !(nt > 1 && t[1].texto)) copiaTexto(b, "sin nombre", sizeof b);
         copiaTexto(m.pendiente, b, sizeof b);
+        m.inventor.vivo = false;
         if (m.tejiendo && m.vivoUniverso) m.disolucion = 28;
         else m.nuevoUniverso();
         break;
       }
       case 6: cielo(); break;
-      case 7: m.ambienteMeta = entre(num(nullptr, 100), 0.0f, 100.0f) * 0.01f; break;
+      case 7: m.ambienteMeta = m.hab.claro = entre(num(nullptr, 100), 0.0f, 100.0f) * 0.01f; break;
       case 8:
         m.climaDicho = true;
         m.ponClima(entre(num(nullptr, 20), -270.0f, 3000.0f));
@@ -1599,6 +1693,9 @@ struct Interprete {
       case 36: aprende(); break;
       case 37: habitante(); break;
       case 38: idea(); break;
+      case 39: traza(); break;
+      case 40: automata(); break;
+      case 41: inventa(); break;
       default:
         nOrden = 0;
         return aviso("no conozco la orden", t[0].s, t[0].n);
@@ -1806,6 +1903,9 @@ void Motor::borraElem(int id) {
   for (int k = 0; k < MAX_EMISOR; k++)
     if (!emisor[k].criatura && emisor[k].que == id) emisor[k].vivo = false;
   if (obraViva && obra.que == id) obraViva = false;
+  for (int k = 0; k < pluma.nMat; k++)
+    if (pluma.mat[k] == id) pluma.viva = false;
+  if (automata.que == id || (id && (automata.en == id || automata.deja == id))) automata.vivo = false;
   if (dedoModo == D_VIERTE && dedoQue == id) dedoModo = D_MUEVE;
   sig.pct[id] = 0;
   refrescaMascaras();
@@ -1926,7 +2026,7 @@ int Motor::siembra(int k, int n, float x, float y, float r) {
 }
 
 // ---------------------------------------------------------------- vida del universo
-void Motor::borraTodo() {
+void Motor::borraTodo(bool conAlguien) {
   for (int y = -1; y <= h; y++) {
     u8* f = g + idx(-4, y);
     pon(f, BORDE, S);
@@ -1958,12 +2058,12 @@ void Motor::borraTodo() {
     for (int c = 0; c < 3; c++) cieloMeta[k][c] = NOCHE[k][c];
   quitaFuerza();
   quitaPiezas();
-  recuerdos();
-  hab.vivo = false;
+  if (!conAlguien) recuerdos(), hab.vivo = false;
+  pluma.viva = automata.vivo = inventor.vivo = false;
   temblor = 0;
   sacudeX = 0;
   for (int c = 0; c < 3; c++) destello[c] = 0;
-  dedoModo = D_MUEVE;
+  dedoModo = conAlguien ? D_NADA : D_MUEVE;
   dedoR = 7;
   t = 0;
   vueltaRep = 0;
@@ -1981,7 +2081,9 @@ void Motor::borraTodo() {
 }
 
 void Motor::nuevoUniverso() {
+  const bool inventa_ = inventor.vivo;
   borraTodo();
+  inventor.vivo = inventa_;
   copiaTexto(universo, pendiente, sizeof universo);
   pendiente[0] = 0;
   vivoUniverso = true;
@@ -2406,7 +2508,7 @@ int Motor::encolar(const char* s, int n) {
 
 void Motor::vaciaCola() {
   colaIni = colaFin = 0;
-  obraViva = false;
+  obraViva = pluma.viva = inventor.vivo = false;
   pausa = 0;
 }
 
@@ -2419,7 +2521,9 @@ void Motor::pasoCola() {
     pausa -= 1.0f / TPS;
     return;
   }
-  for (int l = 0; l < 4 && !obraViva && pausa <= 0 && disolucion <= 0 && colaIni != colaFin; l++) {
+  if (pluma.viva) return pasoPluma();
+  if (inventor.vivo) return pasoInventor();
+  for (int l = 0; l < 4 && !obraViva && !pluma.viva && pausa <= 0 && disolucion <= 0 && colaIni != colaFin; l++) {
     char b[MAX_LINEA];
     int n = 0, i = colaIni;
     bool hay = false;
@@ -2477,9 +2581,11 @@ void Motor::pasoReglas() {
     char b[MAX_LINEA];
     const int n = menor((int)r.largo, MAX_LINEA - 1);
     copia(b, textoReglas + r.ini, n);
+    deGesto = r.gesto;
     if (r.tipo == R_CADA) r.cuando = t + mayor(r.cond.evalua(entorno()), 0.1f);
     else if (r.tipo == R_TRAS) quitaRegla(i);
     ejecuta(b, n);  // puede crear o quitar reflejos: ya no se usa r
+    deGesto = false;
   }
 }
 

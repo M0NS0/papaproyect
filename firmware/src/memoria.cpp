@@ -20,17 +20,19 @@ void abreAjustes() {
 void guardaAjustes() { cajon.putBytes("ajustes", &ajustes, sizeof ajustes); }
 
 using namespace demiurgo;
-static bool leeRecuerdos(Recuerdos& r) {
-  return cajon.getBytesLength("alguien") == sizeof r && cajon.getBytes("alguien", &r, sizeof r) == sizeof r;
+static int leeRecuerdos(Recuerdos& r) {  // cuántos bytes; menos que ahora si los guardó una versión anterior
+  const size_t n = cajon.getBytesLength("alguien");
+  return n && n <= sizeof r && cajon.getBytes("alguien", &r, sizeof r) == n ? (int)n : 0;
 }
 void traeRecuerdos() {
   Recuerdos r;
-  if (leeRecuerdos(r)) universo.recuerda(r);
+  const int n = leeRecuerdos(r);
+  if (n) universo.recuerda(&r, n);
 }
 void guardaRecuerdos() {
   Recuerdos antes;
   const Recuerdos& r = universo.recuerdos();
-  if (r.version != VERSION_RECUERDOS || (leeRecuerdos(antes) && !memcmp(&r, &antes, sizeof r))) return;
+  if (r.version != VERSION_RECUERDOS || (leeRecuerdos(antes) == (int)sizeof r && !memcmp(&r, &antes, sizeof r))) return;
   cajon.putBytes("alguien", &r, sizeof r);
 }
 

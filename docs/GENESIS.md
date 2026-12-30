@@ -99,12 +99,16 @@ ATRAE rojo azul -30
 
 `DIBUJA x y ancho m=madera t=ladrillo "..t..|.ttt.|mmmmm"` planta un dibujo hecho de materia, hasta 256 casillas; `.` es hueco y `x y` su centro. Con esto se hacen casas, barcos, castillos o invasores: usa materias sólidas, porque las sueltas se caen.
 
+`TRAZA tinta figura x y r` dibuja con una pluma, poco a poco y a la vista. Con varias tintas, `TRAZA oro,cristal rosa 50 50 40`, se reparten según `por=paso|radio|angulo|ruido|trazo|turno|alto|azar`. Figuras: `espiral rosa lisaju espiro girasol flujo atractor dragon helecho laberinto losetas cuerdas goteo burbujas cuadros ondas circuito escritura pinceladas raices mosaico estrella cara hilbert rayas`. Claves: `n` puntos, `grosor`, `ritmo` (puntos por paso), `sim=6` la repite en rueda y con `doble` también en espejo, `sobre=agua`, `variante=0..100` y `semilla`. Hay una sola pluma: la segunda espera a que acabe la primera si van seguidas.
+
 ## Que pasen cosas
 
 - `EMISOR materia x y ritmo=60 vx=0 vy=0 abre=0 ancho=0 dura=s` chorro continuo de materia o criaturas; `ritmo` por segundo, `vy` negativo lanza hacia arriba, `abre` lo dispersa, `ancho` lo reparte en % de la pantalla (lluvia: `EMISOR agua 50 0 ritmo=300 ancho=100`). `x` e `y` pueden moverse: `x=50+40*sin(t)`.
 - `VIENTO dx dy` y `VIENTO no`. `FUERZA "fx" "fy"` empuja lo ligero, lo que vuela y lo que flota: remolino `FUERZA "-y*2" "x*2"`.
 - `EXPLOTA x y r [materia]`, `TIEMBLA fuerza segundos`, `DESTELLO #color`, `EXCITA x y r` enciende la neurona.
-- `QUITA cosas`: una materia, una criatura, `emisores`, `reglas`, `criaturas`, `textos`, `fuerza`, `piezas`, `habitante` o `todo`.
+- `AUTOMATA celda B3/S23 lado=1 cada=6` hace vivir una materia en cuadrícula, como el Juego de la Vida: nace con 3 vecinas y sigue con 2 o 3. `en=agua` solo nace ahí, `deja=ceniza` lo que muere, `dura` segundos. Con un número, `AUTOMATA cristal 110`, es una regla de Wolfram que baja línea a línea. `AUTOMATA no` lo para.
+- `INVENTA mundo`, `INVENTA gesto` o `INVENTA final` hace que el chip se imagine un mundo entero, algo que le pase al que hay, o una manera de acabarlo. Se le puede dar un nombre de los de `IDEA` (`INVENTA volcan`) o una clase (`INVENTA arte`), y cada vez sale distinto; con `semilla=7` sale siempre el mismo.
+- `QUITA cosas`: una materia, una criatura, `emisores`, `reglas`, `criaturas`, `textos`, `fuerza`, `piezas`, `automata`, `trazo`, `habitante` o `todo`.
 
 ## Piezas y un aprendiz
 
@@ -116,14 +120,17 @@ En fórmulas y textos: `intentos`, `fallos`, `puestas`, `epoca` y `cerrado` (1 c
 
 ## Alguien que vive ahí
 
-`HABITANTE` trae a alguien al mundo: un ser de luz con nombre, carácter y gustos propios, que nadie dirige. Se aburre, se siente solo, se cansa, se enfada y tiene miedo, y según eso decide si levanta algo, planta, hace llover, trae animales, derriba, juega, duerme o empieza el mundo de nuevo. Sus obras se las imagina él. Lleva también el cielo, el día y la noche. Necesita suelo (`tierra`, `arena`, `roca`, `nieve`…) y sitio por encima; no hace falta más: con `CIELO`, un `terreno` y `HABITANTE` hay para siempre. `HABITANTE nuevo nombre="Lumi"` hace que venga otro que no recuerda nada.
+`HABITANTE` trae a alguien al mundo: un ser de luz con nombre, carácter y gustos propios, que nadie dirige. Si la pantalla está vacía, se imagina dónde está; si ya hay un mundo, se queda en él. Se aburre, se siente solo, se cansa, se enfada y tiene miedo, y según eso levanta algo, pinta, cambia una ley, trae animales, lo rompe todo, juega, sueña, se esconde o deja ese mundo y se inventa otro. También decide si está: a veces se va y el mundo sigue sin él. No hace falta nada más que `CIELO #000000` y `HABITANTE`. `HABITANTE nuevo nombre="Lumi"` hace que venga otro que no recuerda nada.
 
-El dedo no le da órdenes. En el aire suelta oro, que él recoge y usa. Sobre una obra, la desmorona. A él se le acaricia dejando el dedo quieto encima, y golpear la pantalla le asusta. De todo eso aprende qué te gusta, y cuánto fiarse de ti.
+El dedo no le da órdenes. En el aire suelta oro, que él recoge y usa. Sobre algo sólido, lo desmorona. A él se le acaricia dejando el dedo quieto encima, y golpear la pantalla le asusta. Si trazas algo de un tirón, se lo queda y lo usa. De todo eso aprende qué te gusta, y cuánto fiarse de ti.
 
-`IDEA castillo marmol alto` le sugiere algo. Pesa en lo próximo que decida, pero hará lo que quiera. Entiende:
+`IDEA volcan` le sugiere algo. Pesa en lo próximo que decida, pero hará lo que quiera. Entiende:
 
-- cómo: `alto ancho luz`; cuerpo `torre piramide montana castillo arco cupula`; remate `terraza tejado almenas boveda aguja faro`; materia `piedra ladrillo madera marmol metal musgo suya oro`
-- qué hacer: `construye planta llueve vida derriba juega duerme llama mira arregla mundo`
+- qué hacer: `construye pinta inventa cambia planta llueve vida derriba juega duerme llama mira arregla mundo`, y `vete ven escondete muda`
+- qué clase de sitio: `pueblo escena arte alquimia sueno`
+- un sitio: `prado dunas pantano isla luna gruta volcan ciudad globo botella hormiguero arrecife galerna faro pachinko invasion laberinto abismo noche ola cubismo mondrian kandinsky rothko pollock riley klimt miro matisse kusama bauhaus vaporwave glitch vidriera azulejo sumi rupestre retrato mandala monet hopper celulas plaga pendulo incendio caleidoscopio…`
+- un gesto: `aurora meteoros erupcion eclipse confeti fuegos remolino granizo telarana portal arcoiris luciernagas serpiente ruleta…`
+- cómo son sus obras: `alto ancho luz`; cuerpo `torre piramide montana castillo arco cupula`; remate `terraza tejado almenas boveda aguja faro`; materia `piedra ladrillo madera marmol metal musgo suya oro`
 
 En fórmulas y textos: `animo` y `confianza` (0..100) y `obras`. Es su casa: con él, usa `IDEA` antes que `PINTA` o `EXPLOTA`, no cambies el `DEDO` y déjale materias libres, que inventa las suyas.
 
@@ -169,6 +176,17 @@ REACCION tallo+vacio=tallo+tallo 5 max=1 dir=arriba tambien
 REACCION tallo+vacio=tallo+boton 3 max=1 dir=arriba tambien
 REACCION boton+vacio=boton+petalo 12 max=1
 CRIATURA abeja 6 busca=boton
+```
+
+Un rosetón que se pinta solo y luego echa a vivir:
+
+```genesis
+UNIVERSO "Rosetón"
+CIELO #0b0820 #1a1038
+ELEMENTO tinta solido c=#ffb547,#ff8a3c luz=3
+ELEMENTO vidrio solido c=#3fd0ff,#2f7bff luz=2
+TRAZA tinta,vidrio rosa 50 50 44 sim=8 doble grosor=1.2 por=radio
+TRAS 25 HAZ AUTOMATA vidrio B3/S234 cada=5 dura=20
 ```
 
 Un hormiguero visto en corte. Quien nada en una materia y come otra excava, y si el hueco se cierra solo, las obreras lo mantienen abierto al pasar:

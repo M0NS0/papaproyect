@@ -401,20 +401,23 @@ vecino = {}
 
 
 def vive(p):
-    """Quien vive dentro está en su casa al encenderla, y hace su vida."""
+    """Quien vive dentro se imagina dónde está al encenderla, y hace su vida."""
     p.hasta(r"^H id=", 20)
     p.hasta(r"^C alguien$", 25)
     p.di("!hola")
     vecino["nombre"] = p.hasta(r"^V nombre=(\S+) animo=\d+ confianza=\d+ ", 20).group(1)
-    p.hasta(r"^V .* hace=levanta ", 40)
-    p.di("IDEA mundo", "IDEA mundo", "IDEA mundo")
-    p.hasta(r"^V .* obras=[1-9]", 60)
-    p.hasta(r"^V .* mundos=[1-9]", 90)
+    m = p.hasta(r"^V .* clase=(\S+) mundo=(\S+)", 40)
+    p.hasta(r"^V .* gesto=\S+", 90)
+    p.di("IDEA volcan volcan")
+    p.hasta(r"^V .* mundos=([2-9]|1\d)", 90)
+    p.di("IDEA vete vete vete")
+    p.hasta(r"^V .* esta=no", 90)
     p.di("!estado")
+    mundo = m.group(2)
     m = p.hasta(r"^I memoria libre (\d+),.* pilas (\d+)", 20)
     assert int(m.group(2)) > 1200, m.group(0)
     assert not any(l.startswith("E ") for l in p.lineas), [l for l in p.lineas if l.startswith("E ")]
-    bien(f"en casa vive {vecino['nombre']}: levanta obras y empieza mundos (le sobran {m.group(2)} bytes de pila)")
+    bien(f"en casa vive {vecino['nombre']}: se ha imaginado {mundo}, lo cambia, empieza otro y se va un rato (le sobran {m.group(2)} bytes de pila)")
 
 
 def sigue_vivo(p):

@@ -239,7 +239,7 @@ void Motor::apunta(int l, int o, bool bien) {
     for (int q = 0; q < m; q++) {
       const int c = q * l - o * m;  // ¿es más atrevido que lo que ha probado?
       if (bien ? c > 0 : c < 0) continue;
-      float& n = bien ? a.si[m][q] : a.no[m][q];
+      Veces& n = bien ? a.si[m][q] : a.no[m][q];
       n = menor(n + (m == l ? (q == o ? 1.0f : 0.4f) : 0.08f), 40.0f);
     }
 }

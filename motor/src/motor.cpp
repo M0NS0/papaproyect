@@ -166,6 +166,7 @@ void Motor::tick() {
 
   pasoDedo();
   pasoEmisores();
+  pasoAutomata();
   pasoPresion();
   pasoMateria();
   pasoCriaturas();
@@ -838,13 +839,13 @@ void Motor::colorElem(int i, u8* rgb) const {
 bool Motor::siguienteEvento(Evento& e) {
   if (evIni == evFin) return false;
   e = evento[evIni];
-  evIni = (evIni + 1) % 8;
+  evIni = (evIni + 1) % MAX_EVENTO;
   return true;
 }
 
 void Motor::emite(TipoEvento tipo, const char* texto) {
-  int sig_ = (evFin + 1) % 8;
-  if (sig_ == evIni) evIni = (evIni + 1) % 8;  // lleno: se pierde el más viejo
+  int sig_ = (evFin + 1) % MAX_EVENTO;
+  if (sig_ == evIni) evIni = (evIni + 1) % MAX_EVENTO;  // lleno: se pierde el más viejo
   evento[evFin].tipo = tipo;
   copiaTexto(evento[evFin].texto, texto, sizeof evento[evFin].texto);
   evFin = sig_;
