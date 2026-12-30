@@ -1,6 +1,7 @@
 // Demiurgo · mente.mjs — la conversación con Claude, y cuánto cuesta.
 import fs from 'node:fs';
 import Anthropic from '@anthropic-ai/sdk';
+import { SinMente, VOLVER } from './director.mjs';
 
 // Dólares por millón de tokens: entrada, salida y entrada leída de la caché.
 const PRECIOS = {
@@ -11,11 +12,8 @@ const PRECIOS = {
 };
 const CARO = [10, 50, 1];  // un modelo que no está en la lista se cuenta por lo alto
 
-const VOLVER = `# Volver
-
-Cuando termines, te volverán a llamar si la persona hace algo o dentro de unos minutos. Si tienes un plan con tiempos (una historia en actos, un juego que hay que arbitrar, algo que quieres ver cómo acaba), pide antes la vez con una última línea \`# vuelve 60\`: son segundos, de 20 a 1800. No lo uses por costumbre: los reflejos ya hacen que el universo siga solo.`;
-
-export function explica(e, modelo) {
+function explica(e, modelo) {
+  if (e instanceof SinMente) return e.message;
   if (e instanceof Anthropic.CredentialsError) return 'Falta la clave de Claude: ponla en cerebro/.env como ANTHROPIC_API_KEY.';
   if (e instanceof Anthropic.AuthenticationError) return 'Claude no reconoce la clave. Revisa ANTHROPIC_API_KEY.';
   if (e instanceof Anthropic.PermissionDeniedError) return `Esa clave no tiene permiso para usar ${modelo}.`;
@@ -26,8 +24,6 @@ export function explica(e, modelo) {
   if (e instanceof Anthropic.APIError) return `Claude no acepta la petición (${e.status}): ${String(e.error?.error?.message || e.message).slice(0, 200)}`;
   return `Algo ha fallado: ${e.message}`;
 }
-
-export class SinMente extends Error {}
 
 export class Mente {
   lista = false;
@@ -52,6 +48,7 @@ export class Mente {
     }
     return this.lista;
   }
+  explica(e) { return explica(e, this.modelo); }
   impide() {
     if (!this.lista) return this.motivo;
     if (this.memoria.gastado() >= this.presupuesto) return `Se ha gastado lo de hoy (${this.presupuesto.toFixed(2)} $). Mañana sigo; hasta entonces el universo va por instinto.`;

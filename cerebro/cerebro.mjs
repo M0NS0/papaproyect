@@ -13,9 +13,9 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
-import { Director } from './director.mjs';
+import { Director, SinMente, mal, mando, texto } from './director.mjs';
 import { Memoria } from './memoria.mjs';
-import { Mente, SinMente, explica } from './mente.mjs';
+import { Mente } from './mente.mjs';
 import { cablesPosibles, esDeCasa, esperaPlacas, vigilaCable } from './placas.mjs';
 
 const AQUI = import.meta.dirname, RAIZ = path.join(AQUI, '..');
@@ -110,9 +110,6 @@ async function lee(q) {
   } catch {}
   throw Object.assign(new Error('No es JSON.'), { estado: 400 });
 }
-const texto = (d, k, max) => typeof d[k] === 'string' ? d[k].slice(0, max) : '';
-const atomo = (v, max) => Math.min(Math.max(Math.round(+v) || 0, 0), max - 1);
-const mal = (estado, t) => { throw Object.assign(new Error(t), { estado }); };
 
 const PAGINA = { '/': 'index.html', '/index.html': 'index.html', '/datos.js': 'datos.js' };
 const TIPOS = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8' };
@@ -128,7 +125,7 @@ const RUTAS = {
   'GET /api/foto': async (q, r, u) => {
     const d = directores.get(u.searchParams.get('id')), png = d?.viva && await d.placa.foto();
     if (!png) mal(404, 'La placa no ha mandado la foto.');
-    r.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' }).end(png);
+    r.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-store' }).end(Buffer.from(png, 'base64'));
   },
   // Leyes para el simulador de la página, que cuenta él mismo cómo está.
   'POST /api/dicta': async (q, r) => {
@@ -144,36 +141,8 @@ const RUTAS = {
   },
   // Lo que la persona hace con una placa desde la página.
   'POST /api/placa': async (q, r) => {
-    const d = await lee(q), dir = directores.get(d.id);
-    if (!dir?.viva) mal(404, 'Esa placa no está conectada.');
-    const t = texto(d, 'texto', 12_000);
-    switch (d.haz) {
-      case 'pide': if (t.trim()) dir.pide(t.trim()); break;
-      case 'dicta': dir.dicta(t); break;
-      case 'para': dir.para(); break;
-      case 'responde': dir.responde(t, texto(d, 'pregunta', 200), false); break;
-      case 'siguiente': dir.placa.manda('!siguiente'); break;
-      case 'dedo':  // toca en la placa donde han tocado en la página, o cambia lo que vierte el dedo
-        if (d.orden) dir.placa.manda('DEDO ' + texto(d, 'orden', 100).replace(/[\r\n]/g, ' '));
-        else dir.placa.manda(`!dedo ${atomo(d.x, dir.placa.w)} ${atomo(d.y, dir.placa.h)} ${+!!d.pulsa}`);
-        break;
-      case 'brillo': dir.placa.manda(`!brillo ${Math.min(Math.max(Math.round(+d.valor) || 1, 1), 100)}`); break;
-      case 'guarda': {
-        const id = texto(d, 'nombre', 80).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
-        if (!id || !t.trim()) mal(400, 'Falta el nombre o el universo.');
-        const dice = new Promise(si => {
-          const oye = x => { if (/^(guardado$|no se )/.test(x)) acaba(x); };
-          const acaba = x => { clearTimeout(tope); dir.placa.off('info', oye); si(x); };
-          const tope = setTimeout(acaba, 8000, 'La placa no contesta.');
-          dir.placa.on('info', oye);
-        });
-        dir.placa.manda(`!guarda ${id}\n${t.split('\n').filter(l => !/^\s*!/.test(l)).join('\n')}\n!fin`);
-        const que = await dice;
-        if (que !== 'guardado') mal(507, que);
-        break;
-      }
-      default: mal(400, 'No sé hacer eso.');
-    }
+    const d = await lee(q);
+    await mando(directores.get(d.id), d);
     json(r, { bien: true });
   },
 };
@@ -193,7 +162,7 @@ const web = http.createServer(async (q, r) => {
   } catch (e) {
     if (r.headersSent || r.destroyed) return void r.destroy();
     const estado = e.estado || (e instanceof SinMente ? 503 : 502);
-    r.writeHead(estado, { 'content-type': 'text/plain; charset=utf-8' }).end(e.estado || e instanceof SinMente ? e.message : explica(e, MODELO));
+    r.writeHead(estado, { 'content-type': 'text/plain; charset=utf-8' }).end(e.estado ? e.message : mente.explica(e));
   }
 });
 

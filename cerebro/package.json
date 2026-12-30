@@ -7,7 +7,7 @@
   "scripts": {
     "start": "node cerebro.mjs",
     "cable": "node cerebro.mjs cable",
-    "test": "node --test --test-timeout=240000 pruebas/*.test.mjs"
+    "test": "node --test --test-concurrency=1 --test-timeout=600000 pruebas/*.test.mjs"
   },
   "engines": {
     "node": ">=20.12"

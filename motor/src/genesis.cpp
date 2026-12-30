@@ -1754,6 +1754,8 @@ void Motor::refrescaMascaras() {
     e.interno = e.luz || e.conTemp || e.cambia || e.vidaP || e.pulso;
     e.activo = e.tipo != SOLIDO || e.interno || e.quimica;
     e.calma = !(e.quimica >> id & 1);
+    e.raro = (e.vidaP || e.pulso ? RARO_VIVE : 0) | (e.quimica ? RARO_REACCIONA : 0) | (e.cambia ? RARO_CAMBIA : 0) |
+             (e.tipo == SOLIDO ? RARO_SOLIDO : 0) | (e.espesa ? RARO_ESPESO : 0) | (e.luz || e.conTemp ? RARO_BRILLA : 0);
   }
 }
 

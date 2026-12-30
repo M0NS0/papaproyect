@@ -3,7 +3,15 @@
 // El chip cumple las leyes 32 veces por segundo sin ayuda de nadie. La IA entra cuando hay algo
 // que decidir: la persona pide, contesta, toca o pulsa el botón; el universo se agota; algo no
 // se entendió; o hace rato que nadie dice nada. Si no hay nadie delante, cada vez más despacio.
-import { SinMente, explica } from './mente.mjs';
+//
+// Vale igual en Node, con el cerebro, que en un navegador, con la página de Gemini.
+
+// Lo que ha impedido pensar, ya contado para la persona.
+export class SinMente extends Error {}
+
+export const VOLVER = `# Volver
+
+Cuando termines, te volverán a llamar si la persona hace algo o dentro de unos minutos. Si tienes un plan con tiempos (una historia en actos, un juego que hay que arbitrar, algo que quieres ver cómo acaba), pide antes la vez con una última línea \`# vuelve 60\`: son segundos, de 20 a 1800. No lo uses por costumbre: los reflejos ya hacen que el universo siga solo.`;
 
 const MINUTO = 60_000;
 const DESCANSO = 60 * MINUTO;        // lo más que se separan las intervenciones a solas
@@ -45,6 +53,7 @@ export class Director {
   constructor({ mente, memoria, avisa, cada, miran }) {
     Object.assign(this, { mente, memoria, avisa, cada: cada * MINUTO, miran });
   }
+  ritmo(minutos) { this.cada = minutos * MINUTO; this.#programa(); }  // 0: solo cuando la llamen
   get id() { return this.placa.id; }
   get viva() { return !!this.placa?.viva; }
   ficha() {
@@ -200,13 +209,13 @@ export class Director {
     });
     let final;
     try {
-      await this.mente.dicta({ mensaje, foto: foto?.toString('base64'), signal: turno.signal, alTexto: t => r.mete(t) });
+      await this.mente.dicta({ mensaje, foto, signal: turno.signal, alTexto: t => r.mete(t) });
       r.fin();
       final = lineas ? `${lineas} ${lineas === 1 ? 'ley nueva' : 'leyes nuevas'}.` : 'Ha preferido no tocar nada.';
       this.#corregible = motivo !== 'errores';  // se corrige una vez, no en bucle
     } catch (e) {
       if (!mio()) return;
-      final = e instanceof SinMente ? e.message : explica(e, this.mente.modelo);
+      final = this.mente.explica(e);
       if (!lineas) for (const k in antes) this[k] = [...antes[k], ...this[k]];  // la próxima vez sí lo sabrá
     }
     if (!mio()) return;
@@ -238,5 +247,42 @@ export class Director {
     if (peticiones.length) l.push('LO QUE HA PEDIDO ÚLTIMAMENTE: ' + peticiones.slice(-8).join(' / '));
     if (universos.length) l.push('TUS ÚLTIMOS UNIVERSOS: ' + universos.slice(-10).join(' / '));
     return l.join('\n');
+  }
+}
+
+// ---------------------------------------------------------------- los mandos de la página
+// Lo que la persona hace con una placa desde la página: {haz, texto, ...}. No se fía de nada.
+export const mal = (estado, t) => { throw Object.assign(new Error(t), { estado }); };
+export const texto = (d, k, max) => typeof d[k] === 'string' ? d[k].slice(0, max) : '';
+const atomo = (v, max) => Math.min(Math.max(Math.round(+v) || 0, 0), max - 1);
+export async function mando(dir, d) {
+  if (!dir?.viva) mal(404, 'Esa placa no está conectada.');
+  const t = texto(d, 'texto', 12_000), { placa } = dir;
+  switch (d.haz) {
+    case 'pide': if (t.trim()) dir.pide(t.trim()); break;
+    case 'dicta': dir.dicta(t); break;
+    case 'para': dir.para(); break;
+    case 'responde': dir.responde(t, texto(d, 'pregunta', 200), false); break;
+    case 'siguiente': placa.manda('!siguiente'); break;
+    case 'dedo':  // toca en la placa donde han tocado en la página, o cambia lo que vierte el dedo
+      if (d.orden) placa.manda('DEDO ' + texto(d, 'orden', 100).replace(/[\r\n]/g, ' '));
+      else placa.manda(`!dedo ${atomo(d.x, placa.w)} ${atomo(d.y, placa.h)} ${+!!d.pulsa}`);
+      break;
+    case 'brillo': placa.manda(`!brillo ${Math.min(Math.max(Math.round(+d.valor) || 1, 1), 100)}`); break;
+    case 'guarda': {
+      const id = texto(d, 'nombre', 80).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 30);
+      if (!id || !t.trim()) mal(400, 'Falta el nombre o el universo.');
+      const dice = new Promise(si => {
+        const oye = x => { if (/^(guardado$|no se )/.test(x)) acaba(x); };
+        const acaba = x => { clearTimeout(tope); placa.off('info', oye); si(x); };
+        const tope = setTimeout(acaba, 8000, 'La placa no contesta.');
+        placa.on('info', oye);
+      });
+      placa.manda(`!guarda ${id}\n${t.split('\n').filter(l => !/^\s*!/.test(l)).join('\n')}\n!fin`);
+      const que = await dice;
+      if (que !== 'guardado') mal(507, que);
+      break;
+    }
+    default: mal(400, 'No sé hacer eso.');
   }
 }

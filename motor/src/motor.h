@@ -74,9 +74,15 @@ struct Elem {
   bool cambia;         // tiene cambios de estado por temperatura
   u8 brilla, nCol, col[4][3];
   char nombre[14];
-  u8 relleno[3];
+  u8 raro;             // lo que le hace dar rodeos en cada paso: casi todo lo que cae o corre, nada
+  u8 relleno[2];
 };
 static_assert(sizeof(Elem) == 64, "Elem debe medir 64 bytes");
+
+enum : u8 {
+  RARO_VIVE = 1, RARO_REACCIONA = 2, RARO_CAMBIA = 4,   // vida o pulso; química; cambios de estado
+  RARO_SOLIDO = 8, RARO_ESPESO = 16, RARO_BRILLA = 32,    // no se mueve; se mueve a ratos; da luz o tiene su propio calor
+};
 
 struct Reac {
   u16 prob;  // sobre 65535 en cada contacto
@@ -248,6 +254,7 @@ class Motor {
   int nfx = 0, nfy = 0, nf = 0;             // bloques de aire
   int ncx = 0, ncy = 0;                     // casillas de criaturas
   int desp[8];                              // desplazamiento a cada vecino
+  int giros[13];                            // lo mismo en redondo, de -2 a 10: para mirar a los lados sin dar la vuelta
   inline int idx(int x, int y) const { return (y + 1) * S + x + 4; }
   inline int bloque(int x, int y) const { return (y >> 3) * nbx + (x >> 3); }
   inline bool dentro(int x, int y) const { return (unsigned)x < (unsigned)w && (unsigned)y < (unsigned)h; }
@@ -384,7 +391,8 @@ class Motor {
   void pasoPresion();
   void redondea();
   void tramo(int y, int xa, int xb);
-  void celda(u8* p, u8 c, const Elem& e);  // siempre dentro de tramo()
+  struct Fila;
+  void celda(const Fila& z, u8* p, u8 c, const Elem& e);  // siempre dentro de tramo()
   void interior(u8* q, const Elem& e, int b);
   bool cambiaEstado(u8* p, u32 r);
   bool reacciona(int i, u8 id, int j, u8 v, int k);

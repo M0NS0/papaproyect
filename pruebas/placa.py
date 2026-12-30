@@ -57,7 +57,7 @@ class Placa:
         self.puerto, self.lineas, self.leidas, self.caidas = puerto, [], 0, 0
         self.enciende()
         self.hasta("^I ESP32", 60)
-        self.leidas = 0
+        self.leidas = self.ecos = 0
 
     def enciende(self):
         self.desde, self.resto = len(self.lineas), b""
@@ -83,6 +83,13 @@ class Placa:
         for l in lineas:
             self.s.sendall(l.encode() + b"\n")
             time.sleep(0.02)
+
+    def di_despacio(self, *lineas):
+        """Para lo largo: como hacen las páginas, cada dos líneas espera a que la placa las recoja."""
+        for k in range(0, len(lineas), 2):
+            self.ecos += 1
+            self.di(*lineas[k:k + 2], f"!eco {self.ecos}")
+            self.hasta(rf"^O {self.ecos}$", 20)
 
     def lee(self, espera):
         if select.select([self.s], [], [], espera)[0]:
@@ -330,12 +337,14 @@ def guarda(p):
     p.hasta(r"^L$")
     # Uno de los más largos que caben vuelve entero, y el que no cabe se rechaza.
     largo = [f"# {k:02} " + "x" * 190 for k in range(30)]
-    p.di("!guarda largo", *largo, "!fin")
+    p.di_despacio("!guarda largo", *largo)
+    p.di("!fin")
     p.hasta(r"^I guardado$", 20)
     p.di("!carga largo", "!leyes")
     for l in largo:
         p.hasta(f"^L {l}$")
-    p.di("!guarda enorme", *largo, largo[0], "!fin")
+    p.di_despacio("!guarda enorme", *largo, largo[0])
+    p.di("!fin")
     p.hasta(r"^I no se ha guardado$")
     bien("guarda un universo, lo carga y cuenta sus leyes")
 

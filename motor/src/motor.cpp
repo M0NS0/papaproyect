@@ -21,6 +21,7 @@ bool Motor::iniciar(int ancho, int alto, int maxParticulas, Reserva reserva) {
   ncy = (h + LADO_C - 1) / LADO_C;
   maxPart = maxParticulas;
   for (int k = 0; k < 8; k++) desp[k] = DX[k] + DY[k] * S;
+  for (int k = 0; k < 13; k++) giros[k] = desp[(k + 6) & 7];
 
   bool ok = true;
   bytesUsados = 0;
@@ -398,55 +399,62 @@ bool Motor::reacciona(int i, u8 id, int j, u8 v, int k) {
   return true;
 }
 
-inline __attribute__((always_inline)) void Motor::celda(u8* p, u8 c, const Elem& e) {
-  const int i = (int)(p - g);
-  if (movido(i)) return;
-  const int* const D = desp;
+// Lo que no cambia en toda la fila, a mano: escribir un átomo no obliga a releerlo.
+struct Motor::Fila {
+  u32* const mov;
+  const int masc;
+  u8* const g;
+  const int* const giros;  // giros[k] es el vecino k, con k de -2 a 10
+  const bool aire;         // hay viento, o la gravedad es débil o nula: hay que mirarlo átomo a átomo
+  bool movido(int i) const { return mov[(i & masc) >> 5] >> (i & 31) & 1; }
+  void marca(int i) const { mov[(i & masc) >> 5] |= 1u << (i & 31); }
+};
+
+inline __attribute__((always_inline)) void Motor::celda(const Fila& z_, u8* p, u8 c, const Elem& e) {
+  const int i = (int)(p - z_.g);
+  if (z_.movido(i)) return;
   const u32 r = azar.sig();
+  auto movido = [&](int q) { return z_.movido(q); };
+  auto marca = [&](int q) { z_.marca(q); };
 
-  // El tiempo gasta la energía.
-  if (e.vidaP && (r >> 16) < e.vidaP) {
-    if ((c & 15) < e.vidaN) {
-      *p = nace(e.muere);
-      marca(i);
-      return;
-    }
-    *p = c = (u8)(c - e.vidaN);
-  }
-
-  // Medios excitables: neuronas, tejidos, circuitos.
-  if (e.pulso) {
-    if (c & 15) {
-      if ((r & 15) < e.pulso) *p = c = c - 1;
-    } else {
-      for (int q = 0; q < 2; q++) {
-        const int d = D[(r >> (6 + 3 * q)) & 7];
-        const u8 v = p[d];
-        if ((v ^ c) < 16 && (v & 15) > 11 && !movido(i + d)) {
-          *p = c = (u8)(c | 15);
+  if (e.raro & ~RARO_BRILLA) {
+    if (e.raro & RARO_VIVE) {
+      if (e.vidaP && (r >> 16) < e.vidaP) {  // el tiempo gasta la energía
+        if ((c & 15) < e.vidaN) {
+          *p = nace(e.muere);
           marca(i);
-          cambios++;
-          break;
+          return;
+        }
+        *p = c = (u8)(c - e.vidaN);
+      }
+      if (e.pulso) {  // medios excitables: neuronas, tejidos, circuitos
+        if (c & 15) {
+          if ((r & 15) < e.pulso) *p = c = c - 1;
+        } else {
+          for (int q = 0; q < 2; q++) {
+            const int d = desp[(r >> (6 + 3 * q)) & 7];
+            const u8 v = p[d];
+            if ((v ^ c) < 16 && (v & 15) > 11 && !movido(i + d)) {
+              *p = c = (u8)(c | 15);
+              marca(i);
+              cambios++;
+              break;
+            }
+          }
         }
       }
     }
-  }
-
-  // Química: mira a un vecino al azar.
-  if (e.quimica) {
-    const int k = (r >> 6) & 7;
-    const u8 v = p[D[k]];
-    if ((e.quimica >> (v >> 4) & 1) && v != BORDE) {
-      const int j = i + D[k];
-      if ((azar.sig() >> 16) < reac[c >> 4][v >> 4].prob && !movido(j) && reacciona(i, c >> 4, j, v, k)) return;
+    if (e.raro & RARO_REACCIONA) {  // química: mira a un vecino al azar
+      const int k = (r >> 6) & 7, d = desp[k];
+      const u8 v = p[d];
+      if ((e.quimica >> (v >> 4) & 1) && v != BORDE) {
+        if ((azar.sig() >> 16) < reac[c >> 4][v >> 4].prob && !movido(i + d) && reacciona(i, c >> 4, i + d, v, k)) return;
+      }
     }
+    if ((e.raro & RARO_CAMBIA) && (r >> 9 & (e.conTemp ? 63u : 7u)) == 0 && cambiaEstado(p, r)) return;
+    if (e.raro & RARO_SOLIDO) return;
+    if ((e.raro & RARO_ESPESO) && (azar.sig() >> 24) < e.espesa) return;
   }
-
-  // Cambios de estado.
-  if (e.cambia && (r >> 9 & (e.conTemp ? 63u : 7u)) == 0 && cambiaEstado(p, r)) return;
-
-  if (e.tipo == SOLIDO) return;
-  if (e.espesa && (azar.sig() >> 24) < e.espesa) return;
 
   // --- gas: viento, flotación y difusión se reparten el movimiento. En cada paso se
   // mueve la mitad (en damero), el doble de lejos: igual de vivo por la mitad de cálculo.
@@ -462,7 +470,7 @@ inline __attribute__((always_inline)) void Motor::celda(u8* p, u8 c, const Elem&
       if ((r >> 21 & 3) == 0) k += (r >> 23 & 1) ? 1 : -1;
       k &= 7;
     } else k = r >> 24 & 7;
-    const int d = D[k];
+    const int d = desp[k];
     u8* z = p + d;
     if (*z == 0) {
       int pasos = 1 + (bVMag > 30) + (bVMag > 55) + (bVMag > 90);
@@ -489,23 +497,25 @@ inline __attribute__((always_inline)) void Motor::celda(u8* p, u8 c, const Elem&
     return;
   }
 
-  // --- viento sobre polvo y líquidos: mueve más lo ligero
-  if (bVMag > 6 && (r >> 24) * (u32)e.dens < (u32)bVMag * 55u) {
-    const int d = D[((bVAng + (r & 31)) >> 5) & 7];
-    if (p[d] == 0) {
-      p[d] = c;
-      *p = 0;
-      marca(i + d);
-      cambios++;
-      return;
+  if (z_.aire) {  // --- viento sobre polvo y líquidos: mueve más lo ligero
+    if (bVMag > 6 && (r >> 24) * (u32)e.dens < (u32)bVMag * 55u) {
+      const int d = desp[((bVAng + (r & 31)) >> 5) & 7];
+      if (p[d] == 0) {
+        p[d] = c;
+        *p = 0;
+        marca(i + d);
+        cambios++;
+        return;
+      }
     }
+    if (modoG == G_CERO || (gLenta && (azar.sig() >> 24) < gLenta)) return;
   }
-  if (modoG == G_CERO || (gLenta && (azar.sig() >> 24) < gLenta)) return;
 
   // --- caída
-  const int k = ((bAng + (int)(r & 31)) >> 5) & 7;
-  const int d = D[k];
+  const int* const D = z_.giros + (((bAng + (int)(r & 31)) >> 5) & 7);  // D[0] = abajo, D[±1] = en diagonal, D[±2] = a los lados
+  const int d = D[0];
   u8 v = p[d];
+  if (((v ^ c) | (p[D[-1]] ^ c) | (p[D[1]] ^ c)) < 16 && (e.tipo == POLVO || ((p[D[-2]] ^ c) | (p[D[2]] ^ c)) < 16)) return;  // rodeado de los suyos
   if (v == 0 && (r >> 17 & 7)) {  // uno de cada ocho se desvía: así nada cae en bloque
     u8* z = p + d;
     int pasos = e.cae - 1 + gExtra - (int)(r >> 20 & 1);
@@ -540,7 +550,7 @@ inline __attribute__((always_inline)) void Motor::celda(u8* p, u8 c, const Elem&
   int s = (r >> 5 & 1) ? 1 : -1;
   if (e.tipo == LIQUIDO || (r >> 9 & 255) < e.resbala) {
     for (int q = 0; q < 2; q++, s = -s) {
-      const int dd = D[(k + s) & 7];
+      const int dd = D[s];
       v = p[dd];
       if (v == 0) {
         p[dd] = c;
@@ -565,7 +575,7 @@ inline __attribute__((always_inline)) void Motor::celda(u8* p, u8 c, const Elem&
   if (e.tipo != LIQUIDO) return;
 
   // --- extenderse: corre hacia un lado hasta topar o encontrar por dónde caer
-  const int dl = D[(k + 2 * s) & 7];
+  const int dl = D[2 * s];
   if (p[dl] == 0 && e.fluye) {
     if (p[d] != BORDE && p[2 * d] == 0 && (r >> 22 & 3)) return;  // en plena caída no se abre en abanico
     u8* z = p + dl;
@@ -680,6 +690,8 @@ CALIENTE void Motor::tramo(int y, int xa, int xb) {
   u8* const fila = g + idx(0, y);
   const int filaB = (y >> 3) * nbx, S_ = S;
   bPar = (u8)((y + nTick) & 1);
+  const Elem* const elem_ = elem;
+  const bool ligera = modoG == G_CERO || gLenta;
   while (n > 0) {
     int m = paso > 0 ? 8 - (x & 7) : (x & 7) + 1;
     if (m > n) m = n;
@@ -714,22 +726,32 @@ CALIENTE void Motor::tramo(int y, int xa, int xb) {
     bVAng = vAng[b];
     bVMag = vMag[b];
     int lr = 0, lg = 0, lb = 0, nT = 0, sT = 0;
+    const Fila z = {mov, mascMov, g, giros + 2, ligera || bVMag > 6};
     u8* p = paso > 0 ? q : q + m - 1;
     for (; m > 0; m--, p += paso) {
       const u8 c = *p;
       if (c < 16) continue;
-      const Elem& e = elem[c >> 4];
+      const Elem& e = elem_[c >> 4];
       if (!e.activo) continue;
-      // Las emisiones cuentan aunque el átomo ya se haya movido en este paso.
-      if (e.luz) {
-        int L = e.luz;
-        if (e.vidaP || e.pulso) L = L * ((c & 15) + 1) >> 4;
-        lr += e.lr * L;
-        lg += e.lg * L;
-        lb += e.lb * L;
+      if (e.raro == (RARO_REACCIONA | RARO_SOLIDO)) {  // solo puede reaccionar: por el camino corto
+        const int k = (azar.sig() >> 6) & 7, d = desp[k];
+        const u8 v = p[d];
+        if (!(e.quimica >> (v >> 4) & 1) || v == BORDE || (azar.sig() >> 16) >= reac[c >> 4][v >> 4].prob) continue;
+        const int i = (int)(p - z.g);
+        if (!z.movido(i) && !z.movido(i + d)) reacciona(i, c >> 4, i + d, v, k);
+        continue;
       }
-      if (e.conTemp) nT++, sT += e.temp;
-      celda(p, c, e);
+      if (e.raro & RARO_BRILLA) {  // las emisiones cuentan aunque el átomo ya se haya movido en este paso
+        if (e.luz) {
+          int L = e.luz;
+          if (e.vidaP || e.pulso) L = L * ((c & 15) + 1) >> 4;
+          lr += e.lr * L;
+          lg += e.lg * L;
+          lb += e.lb * L;
+        }
+        if (e.conTemp) nT++, sT += e.temp;
+      }
+      celda(z, p, c, e);
     }
     if (lr | lg | lb) {
       u16* a = ac + b * 3;

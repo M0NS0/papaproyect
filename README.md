@@ -54,6 +54,23 @@ La placa ya funciona sola. Va pasando por los universos que lleva dentro y los a
 
 ## Darle una mente
 
+Hay dos maneras. Gemini tiene una parte gratis y no hay que instalar nada. Con Claude se paga por uso, pero va también por WiFi y desde el móvil.
+
+### Con Gemini, desde el navegador
+
+1. Descarga [`gemini/demiurgo-gemini.html`](gemini/demiurgo-gemini.html) en un ordenador y ábrelo con Chrome o Edge.
+2. Entra con tu cuenta de Google en [aistudio.google.com/apikey](https://aistudio.google.com/apikey), copia tu clave y pégala en la página.
+3. Enchufa la placa, cierra la página del instalador, que ocupa el cable, y pulsa Conectar.
+
+Pide lo que quieras: sale en la placa y en la página a la vez. Mientras la página esté abierta, la IA la acompaña; al cerrarla, la placa sigue por instinto. Sin placa también funciona, en la pantalla de la página.
+
+- **Lo gratis** tiene un tope de peticiones que Google no publica en cifras fijas. Si se acaba, la página lo dice: en Ajustes se puede probar con otro modelo. Por eso la IA solo actúa cuando la llamas, salvo que marques lo contrario. Si activas la facturación en ese proyecto de Google, deja de ser gratis.
+- **La clave** se guarda en tu navegador y la página solo puede conectarse con Google. No se la pases a nadie ni compartas el navegador donde la guardes sin pulsar antes Olvidar la clave.
+- **A Google le llega** lo que escribes, la hora, las leyes y el estado del universo, y una imagen de lo que hay en la pantalla. Fuera del Espacio Económico Europeo, Suiza y el Reino Unido, Google puede usar lo que envías con la parte gratis para mejorar sus productos.
+- **[Los términos](https://aistudio.google.com/docs/terms)** piden tener 18 años. En Europa la parte gratis vale para usarla tú, no para ofrecer la página a otros.
+
+### Con Claude, por WiFi o por cable
+
 El cerebro es un programa que corre en tu ordenador y conecta la placa con Claude. Necesita [Node](https://nodejs.org) 20.12 o posterior y una cuenta de la API de Claude, que se paga aparte de claude.ai.
 
 ```sh
@@ -71,7 +88,7 @@ Después abre `http://localhost:7777`, o desde el móvil la dirección que apare
 
 La IA saluda al llegar, cambia algo cada tres minutos, responde si tocas la pantalla y pregunta cuando le apetece, con botones que se pulsan en la placa. Si no hay nadie delante se va espaciando hasta una vez por hora.
 
-### Lo que cuesta
+### Lo que cuesta Claude
 
 El cerebro se para al llegar a un dólar al día, y la placa sigue por instinto hasta el siguiente. Calculo entre 3 y 6 céntimos de dólar por intervención con el modelo que viene puesto, Claude Opus 5.6, y una décima de céntimo con Claude Haiku 5.5. Es una estimación por el tamaño de los mensajes; el gasto real sale en la página y en el terminal.
 
@@ -122,7 +139,7 @@ Se pueden inventar materias, reacciones entre ellas, criaturas con sus gustos y 
 
 ![Los treinta universos](docs/universos.jpg)
 
-Para añadir uno tuyo, déjalo en `universos/` y ejecuta `web/construir.sh`. Sale en la página y va dentro del firmware la próxima vez que lo grabes.
+Para añadir uno tuyo, déjalo en `universos/` y ejecuta `web/construir.sh`. Sale en las páginas y va dentro del firmware la próxima vez que lo grabes.
 
 ## Por dentro
 
@@ -138,6 +155,7 @@ Para añadir uno tuyo, déjalo en `universos/` y ejecuta `web/construir.sh`. Sal
 | `instalador/` | La página que lo graba en la placa amarilla |
 | `web/` | La página: simulador y mando |
 | `cerebro/` | El servidor que habla con Claude |
+| `gemini/` | La página que habla con Gemini, con el mismo director dentro |
 | `universos/`, `docs/` | Los ejemplos y la guía del lenguaje |
 | `pruebas/`, `herramientas/` | Comprobaciones, y lo que genera los archivos derivados |
 
@@ -145,11 +163,15 @@ Para añadir uno tuyo, déjalo en `universos/` y ejecuta `web/construir.sh`. Sal
 
 ```sh
 pruebas/correr.sh          # el motor: física, memoria y textos al azar (necesita g++)
-cd cerebro && npm test     # el cerebro y la página, con un Claude simulado
+cd cerebro && npm test     # el cerebro y las páginas, con un Claude y un Gemini simulados
 ```
 
 La página se prueba en un navegador si está Playwright. Con el [QEMU de Espressif](https://github.com/espressif/qemu/releases) se prueba también el firmware: `pruebas/placa.py` lo arranca, habla con él y lo configura como lo haría un móvil, y `npm test` comprueba que el instalador graba un ESP32 emulado y que el cerebro lo gobierna. La cabecera de cada prueba explica cómo.
 
 ### Qué está probado y qué no
 
-El motor, la página, el cerebro y el instalador pasan sus pruebas. El firmware arranca en el emulador con una pantalla simulada de cada tipo, y allí se configura desde su portal, encuentra el cerebro por la red, cumple lo que le dicta y se repone si se corta. **Todavía no ha corrido en una placa de verdad.** Los colores, el táctil, la WiFi en el aire, el consumo y la velocidad (unos 30 fotogramas por segundo, calculados) están por comprobar. Tampoco se han probado el cable en Windows ni la API real de Claude.
+Funciona en una placa de verdad: una ESP32-2432S028 de dos USB, grabada con el instalador desde Windows, con su WiFi. Las otras placas de la tabla solo se han compilado.
+
+El motor, las páginas, el cerebro y el instalador pasan sus pruebas, y el firmware arranca en el emulador con una pantalla simulada de cada tipo. Allí se configura desde su portal, encuentra el cerebro por la red, cumple lo que le dicta y se repone si se corta.
+
+Si un universo pide más de lo que el chip puede dar, va a cámara lenta en vez de a tirones. `!estado` dice los pasos por segundo: lo normal son 32. Queda por probar todo lo que necesita una clave de verdad: ni Claude ni Gemini han contestado todavía fuera de las pruebas simuladas.

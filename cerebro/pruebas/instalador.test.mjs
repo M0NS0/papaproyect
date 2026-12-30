@@ -64,7 +64,8 @@ const distancia = (a, b) => { const x = a.flat(2), y = b.flat(2); return x.reduc
 // Lo que dista el cristal de un dibujo de la página: el suyo, por mucho que se escale, a menos de 3.
 const lejos = (cristal, dibujo) => Math.min(...dibujo.map(d => distancia(cristal, d)));
 
-describe('el instalador', { concurrency: Math.min(4, Math.ceil(os.availableParallelism() / 2)) }, () => {
+// Cada chip emulado, con su navegador, pide unos cuatro núcleos; con menos, se pasan los plazos.
+describe('el instalador', { concurrency: Math.min(4, Math.ceil(os.availableParallelism() / 4)) }, () => {
 test('graba la placa, la comprueba y la deja en marcha', COMO, async t => {
   const v = await abre(t, { flash: randomBytes(4 << 20) }, { reducedMotion: 'no-preference' }), { chip, p } = v;  // de fábrica trae otro programa
   await v.paso('Instala el programa', 'inicio');

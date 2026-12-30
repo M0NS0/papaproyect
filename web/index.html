@@ -587,8 +587,8 @@ alClic('copia', async () => {
 let descargas = null;
 alClic('foto', async () => {
   if (placa) {  // la de su pantalla, no la de esta
-    const r = await fetch('api/foto?id=' + encodeURIComponent(placa.id)).catch(() => null);
-    return r?.ok ? baja(await r.blob()) : parte('La placa no ha mandado la foto. Prueba otra vez.');
+    const f = await cerebro.foto(placa.id);
+    return f ? baja(f) : parte('La placa no ha mandado la foto. Prueba otra vez.');
   }
   const k = Math.max(1, Math.round(960 / mundo.w)), c = Object.assign(document.createElement('canvas'), {width: mundo.w * k, height: mundo.h * k}), g = c.getContext('2d');
   g.imageSmoothingEnabled = false;
@@ -613,8 +613,25 @@ function quejas() {
 }
 
 // ------------------------------------------------------------------ la IA
-// Dos cerebros posibles: Claude a través de claude.ai, o el servidor de cerebro/, que además
-// trae las placas de verdad.
+// Tres cerebros posibles: Claude a través de claude.ai, el servidor de cerebro/, o el que va dentro
+// de la propia página de Gemini (gemini/), que se presenta en window.CEREBRO. Los dos últimos traen
+// además las placas de verdad, y hablan igual.
+const cerebro = window.CEREBRO || {
+  vivo(oye, calla) {
+    const oido = new EventSource('api/vivo');
+    oido.onmessage = ev => oye(JSON.parse(ev.data));
+    oido.onerror = calla;
+  },
+  // Devuelve la queja, o nada si ha ido bien.
+  placa: d => fetch('api/placa', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(d)}).then(async r => r.ok ? '' : await r.text(), () => 'El cerebro no contesta.'),
+  foto: id => fetch('api/foto?id=' + encodeURIComponent(id)).then(r => r.ok ? r.blob() : null, () => null),
+  async dicta({mensaje, imagen, alTexto, signal}) {
+    const r = await fetch('api/dicta', {method: 'POST', signal, headers: {'content-type': 'application/json'}, body: JSON.stringify({mensaje, imagen})});
+    if (!r.ok) throw new Error(await r.text());
+    const lector = r.body.pipeThrough(new TextDecoderStream()).getReader();
+    for (let q; !(q = await lector.read()).done;) alTexto(q.value);
+  },
+};
 const porClaude = async sample => {
   let conFotos = false;
   try { conFotos = !!(await sample.limits()).images; } catch {}
@@ -631,11 +648,8 @@ const porCerebro = {
   conFotos: true,
   async pide(mensaje, foto, alTexto, signal) {
     const imagen = foto && await new Promise(r => { const l = new FileReader; l.onload = () => r(l.result.split(',')[1]); l.readAsDataURL(foto); });
-    const r = await fetch('api/dicta', {method: 'POST', signal, headers: {'content-type': 'application/json'}, body: JSON.stringify({mensaje, imagen})});
-    if (!r.ok) throw Object.assign(new Error(await r.text()), {code: 'cerebro'});
     let t = '';
-    const lector = r.body.pipeThrough(new TextDecoderStream()).getReader();
-    for (let q; !(q = await lector.read()).done;) alTexto(t += q.value);
+    await cerebro.dicta({mensaje, imagen, signal, alTexto: x => alTexto(t += x)}).catch(e => { throw signal.aborted ? e : Object.assign(new Error(e.message), {code: 'cerebro'}); });
   },
 };
 async function buscaIA() {
@@ -643,9 +657,11 @@ async function buscaIA() {
     const sample = await window.claude.use('sample');
     return sample && porClaude(sample);
   }
-  if (!location.protocol.startsWith('http')) return null;
-  const r = await fetch('api/estado').catch(() => null);
-  if (!r?.ok) return null;
+  if (!window.CEREBRO) {
+    if (!location.protocol.startsWith('http')) return null;
+    const r = await fetch('api/estado').catch(() => null);
+    if (!r?.ok) return null;
+  }
   await encendida;
   await escuchaCerebro();
   return ia;
@@ -759,9 +775,9 @@ $('ideas').append(...['Sorpréndeme', 'Que llueva oro', 'Un reloj hecho de hormi
 // gemela, que cumple las mismas leyes según se van dictando.
 const dolares = v => v.toFixed(2).replace('.', ',') + ' $';
 async function aPlaca(haz, datos) {
-  const r = await fetch('api/placa', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({id: placa.id, haz, ...datos})}).catch(() => null);
-  if (!r?.ok) parte(r ? await r.text() : 'El cerebro no contesta.');
-  return !!r?.ok;
+  const queja = await cerebro.placa({id: placa.id, haz, ...datos});
+  if (queja) parte(queja);
+  return !queja;
 }
 function ponPlacas() {
   const g = Object.assign(document.createElement('optgroup'), {label: 'En tu placa'});
@@ -802,11 +818,10 @@ setInterval(() => { if (tocando && lejos && placa) dedoLejano(...bajoDedo, 1); }
 $('brillo').addEventListener('change', () => aPlaca('brillo', {valor: +$('brillo').value}));
 
 function escuchaCerebro() {
-  const oido = new EventSource('api/vivo');
-  return new Promise(listo => {
-    oido.onmessage = ev => { oye(JSON.parse(ev.data)); listo(); };
-    oido.onerror = () => { if (placa) parte('El cerebro no contesta. Sigo intentándolo.'); listo(); };
-  });
+  return new Promise(listo => cerebro.vivo(m => { oye(m); listo(); }, () => {
+    if (placa) parte('El cerebro no contesta. Sigo intentándolo.');
+    listo();
+  }));
 }
 function oye(m) {
   const f = placas.get(m.id), mia = !!f && f === placa;
@@ -819,11 +834,11 @@ function oye(m) {
       ponPlacas();
       break;
     case 'mente': {
-      const cambia = mente?.lista !== m.lista;
+      const cambia = mente?.lista !== m.lista || mente.motivo !== m.motivo;
       mente = m;
       ia = m.lista ? porCerebro : null;
       $('gasto').hidden = !m.lista && !m.gastado;
-      $('gasto').textContent = `Hoy ${dolares(m.gastado)} de ${dolares(m.presupuesto)}`;
+      $('gasto').textContent = m.cuenta ?? `Hoy ${dolares(m.gastado)} de ${dolares(m.presupuesto)}`;
       if (cambia && !pidiendo) reposo();
       break;
     }

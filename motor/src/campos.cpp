@@ -198,6 +198,15 @@ void Motor::pasoCalor() {
 // ---------------------------------------------------------------- luz
 // Cada bloque emite la luz de sus átomos; se difunde con filtros recursivos que
 // se frenan en lo opaco. Dos pasadas en cruz dan un halo redondo por muy poco.
+static void barre(u16* f, const u8* o, int salto, int n) {
+  u32 r = 0, v = 0, a = 0;
+  for (; n > 0; n--, f += salto * 3, o += salto) {
+    const u32 k = 172 - (*o * 120u >> 8), q = 256 - k;
+    f[0] = (u16)(r = (r * k + f[0] * q) >> 8);
+    f[1] = (u16)(v = (v * k + f[1] * q) >> 8);
+    f[2] = (u16)(a = (a * k + f[2] * q) >> 8);
+  }
+}
 void Motor::pasoLuz() {
   const int fl[3] = {(int)(destello[0] * 128), (int)(destello[1] * 128), (int)(destello[2] * 128)};
   if (!(fl[0] | fl[1] | fl[2])) {  // a oscuras no hay nada que difundir
@@ -206,40 +215,13 @@ void Motor::pasoLuz() {
     if (!algo) return;
   }
   for (int pasada = 0; pasada < 2; pasada++) {
-    for (int c = 0; c < 3; c++) {
-      for (int by = 0; by < nby; by++) {
-        u16* f = ac + by * nbx * 3 + c;
-        const u8* o = opaco + by * nbx;
-        u32 v = 0;
-        for (int bx = 0; bx < nbx; bx++) {
-          const u32 k = 172 - (o[bx] * 120u >> 8);
-          v = (v * k + f[bx * 3] * (256 - k)) >> 8;
-          f[bx * 3] = (u16)v;
-        }
-        v = 0;
-        for (int bx = nbx - 1; bx >= 0; bx--) {
-          const u32 k = 172 - (o[bx] * 120u >> 8);
-          v = (v * k + f[bx * 3] * (256 - k)) >> 8;
-          f[bx * 3] = (u16)v;
-        }
-      }
-      for (int bx = 0; bx < nbx; bx++) {
-        u16* f = ac + bx * 3 + c;
-        const u8* o = opaco + bx;
-        const int z = nbx * 3;
-        u32 v = 0;
-        for (int by = 0; by < nby; by++) {
-          const u32 k = 172 - (o[by * nbx] * 120u >> 8);
-          v = (v * k + f[by * z] * (256 - k)) >> 8;
-          f[by * z] = (u16)v;
-        }
-        v = 0;
-        for (int by = nby - 1; by >= 0; by--) {
-          const u32 k = 172 - (o[by * nbx] * 120u >> 8);
-          v = (v * k + f[by * z] * (256 - k)) >> 8;
-          f[by * z] = (u16)v;
-        }
-      }
+    for (int by = 0; by < nby; by++) {
+      barre(ac + by * nbx * 3, opaco + by * nbx, 1, nbx);
+      barre(ac + (by * nbx + nbx - 1) * 3, opaco + by * nbx + nbx - 1, -1, nbx);
+    }
+    for (int bx = 0; bx < nbx; bx++) {
+      barre(ac + bx * 3, opaco + bx, nbx, nby);
+      barre(ac + ((nby - 1) * nbx + bx) * 3, opaco + (nby - 1) * nbx + bx, -nbx, nby);
     }
   }
   for (int b = 0; b < nb; b++) {

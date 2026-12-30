@@ -1,6 +1,5 @@
-// Demiurgo · png.mjs — la foto de la placa, en un formato que Claude pueda mirar.
-import { deflateSync } from 'node:zlib';
-
+// Demiurgo · png.mjs — la foto de la placa, en un formato que la IA pueda mirar. Vale en Node y en
+// un navegador.
 const TABLA = Uint32Array.from({ length: 256 }, (_, n) => {
   for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
   return n;
@@ -11,37 +10,41 @@ const crc = b => {
   return ~c >>> 0;
 };
 function trozo(tipo, datos) {
-  const b = Buffer.alloc(datos.length + 12);
-  b.writeUInt32BE(datos.length, 0);
-  b.write(tipo, 4, 'latin1');
-  datos.copy(b, 8);
-  b.writeUInt32BE(crc(b.subarray(4, datos.length + 8)), datos.length + 8);
+  const b = new Uint8Array(datos.length + 12), v = new DataView(b.buffer);
+  v.setUint32(0, datos.length);
+  b.set(new TextEncoder().encode(tipo), 4);
+  b.set(datos, 8);
+  v.setUint32(datos.length + 8, crc(b.subarray(4, datos.length + 8)));
   return b;
+}
+const aprieta = async b => new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new CompressionStream('deflate'))).arrayBuffer());
+
+export const deBase64 = t => { try { return Uint8Array.from(atob(t), c => c.charCodeAt(0)); } catch { return new Uint8Array(0); } };
+export function aBase64(b) {
+  let t = '';
+  for (let k = 0; k < b.length; k += 8192) t += String.fromCharCode(...b.subarray(k, k + 8192));
+  return btoa(t);
 }
 
 // px: RGB565 con el byte alto delante, como sale de la placa. Cada píxel se repite k × k
 // veces: los modelos ven mejor una imagen pequeña si se les agranda sin difuminar.
-export function pngDe565(px, w, h, k = 1) {
-  const filas = [];
+export async function pngDe565(px, w, h, k = 1) {
+  const largo = 1 + w * k * 3, puntos = new Uint8Array(largo * h * k);  // el primer byte de cada fila, 0, dice «sin filtro»
   for (let y = 0; y < h; y++) {
-    const fila = Buffer.alloc(1 + w * k * 3);  // el primer byte, 0, dice «sin filtro»
+    const fila = y * k * largo;
     for (let x = 0; x < w; x++) {
-      const v = px.readUInt16BE((y * w + x) * 2), r = v >> 11, g = (v >> 5) & 63, b = v & 31;
-      for (let q = 0; q < k; q++) {
-        const o = 1 + (x * k + q) * 3;
-        fila[o] = (r << 3) | (r >> 2);
-        fila[o + 1] = (g << 2) | (g >> 4);
-        fila[o + 2] = (b << 3) | (b >> 2);
-      }
+      const o = (y * w + x) * 2, v = px[o] << 8 | px[o + 1], r = v >> 11, g = (v >> 5) & 63, b = v & 31;
+      for (let q = 0; q < k; q++) puntos.set([(r << 3) | (r >> 2), (g << 2) | (g >> 4), (b << 3) | (b >> 2)], fila + 1 + (x * k + q) * 3);
     }
-    for (let q = 0; q < k; q++) filas.push(fila);
+    for (let q = 1; q < k; q++) puntos.copyWithin(fila + q * largo, fila, fila + largo);
   }
-  const cabecera = Buffer.alloc(13);
-  cabecera.writeUInt32BE(w * k, 0);
-  cabecera.writeUInt32BE(h * k, 4);
+  const cabecera = new Uint8Array(13), v = new DataView(cabecera.buffer);
+  v.setUint32(0, w * k);
+  v.setUint32(4, h * k);
   cabecera.set([8, 2, 0, 0, 0], 8);  // 8 bits por canal, color sin paleta
-  return Buffer.concat([
-    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
-    trozo('IHDR', cabecera), trozo('IDAT', deflateSync(Buffer.concat(filas))), trozo('IEND', Buffer.alloc(0)),
-  ]);
+  const trozos = [Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a), trozo('IHDR', cabecera), trozo('IDAT', await aprieta(puntos)), trozo('IEND', new Uint8Array(0))];
+  const png = new Uint8Array(trozos.reduce((s, t) => s + t.length, 0));
+  let van = 0;
+  for (const t of trozos) png.set(t, van), van += t.length;
+  return png;
 }

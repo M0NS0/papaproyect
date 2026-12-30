@@ -15,8 +15,8 @@ import { PlacaFalsa, dicho, enciende, espera, hasta } from './banco.mjs';
 const FARO = 'UNIVERSO "Faro"\nCIELO #000010 #001030\n# un comentario\n```\nPINTA agua rect 0 70 100 100\nPREGUNTA "¿Lo encendemos?" "Sí" "No"';
 
 describe('cerebro', { concurrency: 8 }, () => {
-  test('las piezas sueltas', () => {
-    const png = pngDe565(Buffer.from([0xf8, 0, 0x07, 0xe0, 0, 0x1f, 0xff, 0xff]), 2, 2, 3);
+  test('las piezas sueltas', async () => {
+    const png = Buffer.from(await pngDe565(Buffer.from([0xf8, 0, 0x07, 0xe0, 0, 0x1f, 0xff, 0xff]), 2, 2, 3));
     assert.equal(png.readUInt32BE(16), 6);
     const idat = png.indexOf('IDAT'), px = inflateSync(png.subarray(idat + 4, idat + 4 + png.readUInt32BE(idat - 4)));
     assert.equal(px.length, 6 * 19);
