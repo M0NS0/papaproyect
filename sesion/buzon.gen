@@ -1,4 +1,87 @@
-# carta 6
-UNIVERSO "Alguien"
-CIELO #05050c #0a0a18 #101022 estrellas=50
-HABITANTE
+# carta 7
+# Homenaje a Dalí: el sol es un reloj que se escurre y da la hora de verdad. El acantilado duerme.
+UNIVERSO "El tiempo blando"
+CIELO #1f5f86 #f6cf7a #c98a3a
+LUZ 100
+ELEMENTO llano solido c=#e6b05a,#e2a94f,#dea24a luz=1
+ELEMENTO hondo solido c=#c07a36,#b87232,#c6823c luz=1
+ELEMENTO sombra solido c=#6e4029,#653a26,#75452c luz=1
+ELEMENTO mar solido c=#4f9fb0,#5fb0bc,#438fa4,#8fd0cc brilla=1 luz=1
+ELEMENTO risco solido c=#cf9038,#c68a34,#d89a42 luz=1
+ELEMENTO mesa solido c=#4a2a20,#42261e,#522f24 luz=1
+ELEMENTO rama solido c=#b79a72,#9c8060,#87694c luz=1
+ELEMENTO esfera solido c=#e4f0ee,#d8eaec,#eef5ee luz=2
+ELEMENTO aro solido c=#e8b23a,#c98a22,#ffd76a luz=1
+ELEMENTO aguja solido c=#2a1c2a,#33222e
+ELEMENTO huevo solido c=#fbf3df,#f6ead0,#fffaf0 luz=1
+ELEMENTO gota liquido c=#f2f6ec,#f0d080,#b8d4d8 d=60 fluye=1 espesa=50 luz=2 vida=7
+PINTA llano rect 0 45 100 100
+PINTA hondo formula "y>0.28+0.9*ruido(x*1.3,y*26)-0.3" 0 45 100 100 sobre=llano
+PINTA sombra formula "y>0.95+0.9*ruido(x*1.1+5,y*22)-0.35" 0 45 100 100 sobre=todo
+PINTA mar rect 40 41 100 46
+PINTA risco poligono 72 47 74 36 78 31 82 30.5 83.6 32.8 87 24 88.4 31 89.5 31.8 90.5 29.4 91.5 31.4 92.6 29.8 93.6 32.6 95.6 30 98.5 34 100 47 sobre=todo
+PINTA aguja linea 79.6 34.6 82 36 0.9 sobre=risco
+PINTA aguja linea 82 36 84.4 35.4 0.9 sobre=risco
+PINTA sombra linea 89 33.6 92.4 33.2 0.7 sobre=risco
+PINTA sombra poligono 72 47 100 47 100 41 90 40 80 44 sobre=risco
+PINTA mesa poligono 0 62 21 62 27 66 27 100 0 100 sobre=todo
+PINTA rama poligono 0 62 21 62 27 66 0 66 sobre=mesa
+PINTA rama linea 9 64 11 40 3.6
+PINTA rama linea 11 41 8 22 2.8
+PINTA rama linea 8 23 13 9 1.7
+PINTA rama linea 9 28 2 16 1.5
+PINTA rama linea 10.5 34 24 29 2.4
+PINTA rama linea 24 29 44 31 1.8
+PINTA aro formula "abs(x+0.42)<0.165+0.03*sin(y*9) y y>-0.46-0.05*cos((x+0.42)*9) y y<0.02+0.14*sin((x+0.42)*8+1)" sobre=todo
+PINTA esfera formula "abs(x+0.42)<0.135+0.03*sin(y*9) y y>-0.425-0.05*cos((x+0.42)*9) y y<-0.02+0.14*sin((x+0.42)*8+1)" sobre=aro
+PINTA aguja linea 33.5 38 36.5 47 1.2 sobre=esfera
+PINTA aguja linea 33.5 38 31 42 1.2 sobre=esfera
+PINTA aro poligono 10 60 24 59 31 63 32.5 74 31.5 84 28.5 87 26 82 25.5 70 21 65 9 64 sobre=todo
+PINTA esfera poligono 12 61 23 60.5 29.6 64 31 74 30 82 28.6 84.5 27.4 80 27 69 22 63.8 11 63 sobre=aro
+PINTA aguja linea 27 65 29.5 76 1.2 sobre=esfera
+PINTA aguja linea 27 65 17 62 1.1 sobre=esfera
+PINTA sombra poligono 50 73 62 73 46 80 36 79 sobre=todo
+PINTA aguja elipse 57 53 4.6 4 sobre=todo
+PINTA aguja elipse 61.6 51 2.2 3 sobre=todo
+PINTA aguja linea 63 52 65 57 1 sobre=todo
+PINTA aguja linea 65 57 66.6 54.6 0.7 sobre=todo
+PINTA aguja linea 53.6 54 52.4 63 0.8 sobre=todo
+PINTA aguja linea 52.4 63 53 73 0.6 sobre=todo
+PINTA aguja linea 55.4 55 56.2 64 0.8 sobre=todo
+PINTA aguja linea 56.2 64 55.4 74 0.6 sobre=todo
+PINTA aguja linea 59 55 58.4 63 0.8 sobre=todo
+PINTA aguja linea 58.4 63 59.4 73 0.6 sobre=todo
+PINTA aguja linea 60.8 54 62 62 0.8 sobre=todo
+PINTA aguja linea 62 62 61.4 74 0.6 sobre=todo
+PINTA aro rect 55 48 59 49.4 sobre=todo
+PINTA rama poligono 55.8 48 58.4 48 57.6 38 57.1 36.4 56.6 38 sobre=todo
+PINTA sombra poligono 78 90 86 92 60 98 50 97 sobre=todo
+PINTA huevo elipse 82 80 8.5 12 sobre=todo
+PINTA aguja linea 78 71 81 74 0.8 sobre=huevo
+PINTA aguja linea 81 74 83 71 0.8 sobre=huevo
+PINTA aguja linea 83 71 87 75 0.8 sobre=huevo
+CRIATURA mariposa 2
+NACE hormiga 10 10 60 6
+EMISOR gota 60.4+3*sin(t*0.7) 36+9*fract(t/80) ritmo=3
+EMISOR gota 37 57 ritmo=0.6
+EMISOR gota 29 88 ritmo=0.5
+PINTA aro circulo 62 19 13.5
+PINTA esfera circulo 62 19 11.75 sobre=aro
+CADA 4 HAZ PINTA aro formula "hypot((x-0.32)/0.27,(y+0.62)/(0.27*(1+(y>-0.62)*fract(t/80)*(0.25+(1+0.5*sin(x*9))*max(0,sin(x*34-6.2))^2))))<1" 52 19 72 48 sobre=vacio
+PAUSA 0.5
+CADA 4 HAZ PINTA esfera formula "hypot((x-0.32)/0.235,(y+0.62)/(0.235*(1+(y>-0.62)*fract(t/80)*(0.25+(1+0.5*sin(x*9))*max(0,sin(x*34-6.2))^2))))<1" 52 19 72 48 sobre=aro
+PAUSA 0.5
+CADA 4 HAZ PINTA esfera circulo 62 19 11.75 sobre=vacio
+CADA 4 HAZ PINTA esfera circulo 62 19 11.75 sobre=aguja ; REPITE 12 HAZ PINTA aguja disco 62+7.4*sin(i*pi/6) 19-(10-(cos(i*pi/6)<0)*fract(t/80)*4)*cos(i*pi/6) 0.8 sobre=esfera
+CADA 4 HAZ PINTA aguja linea 62 19 62+6*sin(minuto*pi/30) 19-8*cos(minuto*pi/30) 1 sobre=esfera ; PINTA aguja linea 62 19 62+3.8*sin((hora+minuto/60)*pi/6) 19-5*cos((hora+minuto/60)*pi/6) 1.6 sobre=esfera
+CUANDO fract(t/80)<0.03 HAZ PINTA gota rect 50 33 74 48 sobre=esfera ; PINTA gota rect 50 33 74 48 sobre=aro
+CADA 90 HAZ PINTA aro formula "abs(x+0.42)<0.165+0.03*sin(y*9) y y>-0.46-0.05*cos((x+0.42)*9) y y<0.02+0.14*sin((x+0.42)*8+1)" 24 24 46 62 sobre=todo
+CADA 90 HAZ PINTA esfera formula "abs(x+0.42)<0.135+0.03*sin(y*9) y y>-0.425-0.05*cos((x+0.42)*9) y y<-0.02+0.14*sin((x+0.42)*8+1)" 24 24 46 62 sobre=aro
+CADA 90 HAZ PINTA aguja linea 33.5 38 36.5 47 1.2 sobre=esfera ; PINTA aguja linea 33.5 38 31 42 1.2 sobre=esfera
+CADA 90 HAZ PINTA aro poligono 10 60 24 59 31 63 32.5 74 31.5 84 28.5 87 26 82 25.5 70 21 65 9 64 sobre=vacio
+CADA 90 HAZ PINTA esfera poligono 12 61 23 60.5 29.6 64 31 74 30 82 28.6 84.5 27.4 80 27 69 22 63.8 11 63 sobre=aro
+CADA 30 HAZ SI mariposa<8 HAZ NACE mariposa 1 82 66 3
+CUANDO sin(t/45)<-0.5 HAZ CIELO #070b24 #6a3a62 #2a1a30 estrellas=80 ; LUZ 30
+CUANDO sin(t/45)>-0.3 y t>60 HAZ CIELO #1f5f86 #f6cf7a #c98a3a ; LUZ 100
+CUANDO toque HAZ PINTA gota rect tx-3 ty-2 tx+3 ty+30 sobre=esfera ; PINTA gota rect tx-3 ty-2 tx+3 ty+30 sobre=aro ; PINTA gota disco tx ty 5 sobre=esfera
+DEDO gota 3
