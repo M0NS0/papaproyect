@@ -77,7 +77,7 @@ async function pideUnFaro(t, placa, entorno) {
   t.after(() => { if (!t.passed) console.error(`--- la placa, tras ${placa.arranques} arranques:\n${placa.oido.slice(-1500)}\n--- el cerebro:\n${c.dice().slice(-1500)}`); });
   const signos = (que, f, plazo) => hasta(que, () => { const s = ve.findLast(m => m.que === 'signos'); return s && f(s) && s; }, plazo);
   placa.alCerebro?.(c);
-  await hasta('que la placa arranque y elija un universo', () => ve.some(m => m.que === 'leyes' && m.leyes.length > 3), PLAZO);
+  await hasta('que la placa arranque y elija un universo', () => ve.some(m => m.que === 'leyes' && m.leyes.some(l => /^HABITANTE/.test(l.t))), PLAZO);
   const { id } = ve.findLast(m => m.que === 'placa').placa;
   t.diagnostic(`arranca tras ${placa.arranques} intento(s)`);
   assert.equal((await c.pon('/api/placa', { id, haz: 'pide', texto: 'un faro' })).status, 200);
