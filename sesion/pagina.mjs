@@ -6,8 +6,12 @@ import { Director, SinMente, mando } from '../cerebro/director.mjs';
 import { deBase64 } from '../cerebro/png.mjs';
 import { cable, cadaSegundo, di } from '../web/cable.mjs';
 
-const BUZON = 'https://raw.githubusercontent.com/M0NS0/papaproyect/claude/loving-thompson-qegbus/sesion/buzon.gen';
-const CADA = 10;  // segundos
+// La API de GitHub da la carta recién subida, pero sin cuenta deja 60 consultas por hora: una cada 75
+// segundos y las del botón. Si se acaban, la otra dirección no tiene tope, aunque puede ir 5 minutos atrasada.
+const RAMA = 'claude/loving-thompson-qegbus', CARTA = 'sesion/buzon.gen';
+const AL_DIA = `https://api.github.com/repos/M0NS0/papaproyect/contents/${CARTA}?ref=${RAMA}`;
+const RESERVA = `https://raw.githubusercontent.com/M0NS0/papaproyect/refs/heads/${RAMA}/${CARTA}`;
+const CADA = 75;  // segundos
 const ALLI = 'La IA está en tu sesión de Claude Code: pídeselo allí y llegará aquí.';
 const $ = id => document.getElementById(id);
 
@@ -68,8 +72,9 @@ async function abreBuzon() {
   if (mirando) return;
   mirando = true;
   try {
-    // La dirección cambia cada vez para que nadie por el camino sirva una copia vieja.
-    const r = await fetch(`${BUZON}?${Date.now()}`, { cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(15_000) });
+    const pide = u => fetch(u, { cache: 'no-store', referrerPolicy: 'no-referrer', headers: { accept: 'application/vnd.github.raw+json' }, signal: AbortSignal.timeout(15_000) });
+    let r = await pide(AL_DIA);
+    if (r.status === 403 || r.status === 429) r = await pide(RESERVA);
     if (!r.ok) throw new Error(`GitHub contesta ${r.status}`);
     const c = lee(await r.text());
     if (!c) throw new Error('la carta no se entiende');
@@ -82,12 +87,13 @@ async function abreBuzon() {
     if (++fallos > 2) di('mente', e instanceof TypeError || e.name === 'TimeoutError' ? 'No llego al buzón. ¿Hay internet? Sigo probando.' : `No puedo leer el buzón: ${e.message}. Sigo probando.`, 'mal');
   }
   mirando = false;
-  faltan = CADA * Math.min(2 ** Math.max(fallos - 1, 0), 12);
+  faltan = fallos && fallos < 4 ? 10 : CADA;
 }
 cadaSegundo(() => {
   for (const d of vivas()) d.late();
   if (--faltan <= 0) abreBuzon();
 });
+$('miraYa').addEventListener('click', () => { di('mente', 'Mirando…', 'espera'); abreBuzon(); });
 $('repite').addEventListener('click', () => reparte(true));
 
 // ---------------------------------------------------------------- lo que se le cuenta a Claude

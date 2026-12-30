@@ -128,7 +128,93 @@ struct Caso {
 };
 
 // ================================================================ física
+static const char* ORILLAS = "UNIVERSO \"\"\nELEMENTO orilla solido\nPINTA orilla rect 0 74 22 100\nPINTA orilla rect 78 74 100 100\n";
+static const char* DIEZ = "PIEZAS 10 largo=6,8,6,4,6,8,6,8,6,6\nAPRENDE puente\n";
+static bool seQueja(Mundo& w, const char* parte) {
+  for (auto& e : w.errores)
+    if (e.find(parte) != std::string::npos) return true;
+  return false;
+}
+static bool hastaCerrar(Mundo& w, int seg) {
+  for (int k = 0; k < seg * TPS && !w.m->aprendiz().cerrado; k++) w.pasa(1.0f / TPS);
+  return w.m->aprendiz().cerrado;
+}
 static std::vector<Caso> FISICA = {
+    {"el aprendiz fracasa, aprende y cierra el puente", [] {
+       int primero = 0, luego = 0;
+       for (int s = 1; s <= 6; s++) {
+         Mundo w(320, 240);
+         w.m->semilla(s * 7919);
+         w.di((std::string(ORILLAS) + DIEZ).c_str());
+         sinErrores(w);
+         VER(hastaCerrar(w, 400), N(s));
+         const Aprendiz& a = w.m->aprendiz();
+         VER(a.puestas == 10, N(a.puestas));
+         VER(a.epoca >= 2 && a.fallos >= 8, N(a.fallos));  // la primera vez no sabe nada
+         VER(absf(a.cree - a.desvio) < 0.35f, N(a.cree - a.desvio));
+         float punta = 0;  // de orilla a orilla, sin huecos arriba
+         for (int k = 0; k < 10; k++) VER(w.m->unaPieza(k).estado == P_PUESTA), punta += w.m->unaPieza(k).largo;
+         VER(a.punta[0] + a.punta[1] == a.ancho);
+         primero += a.fallos;
+         const int antes = a.fallos;
+         w.pasa(2);
+         VER(w.m->signos().pct[MAX_ELEM + MAX_ESP + 4] == 1);
+         w.di("APRENDE puente");  // lo rehace sabiendo
+         VER(!a.cerrado);
+         VER(hastaCerrar(w, 400), N(s));
+         luego += a.fallos - antes;
+       }
+       VER(luego * 2 < primero, N(primero) + N(luego));
+     }},
+    {"las piezas no se quedan en el aire ni se salen", [] {
+       Mundo w(320, 240);
+       w.di((std::string(ORILLAS) + DIEZ).c_str());
+       bool dentro = true, enFila = true;
+       for (int k = 0; k < 200 * TPS; k++) {
+         w.m->tick();
+         const Aprendiz& a = w.m->aprendiz();
+         for (int i = 0; i < 10; i++) {
+           const Pieza& p = w.m->unaPieza(i);
+           if (p.estado != P_VUELVE) dentro &= p.x > 0 && p.x < 320;
+           if (p.estado == P_ESPERA && k > 5 * TPS) enFila &= p.y < 60;
+         }
+         if (a.cerrado) break;
+       }
+       VER(dentro);
+       VER(enFila);
+     }},
+    {"piezas: lo que no puede ser se dice", [] {
+       Mundo w(320, 240);
+       w.di("UNIVERSO \"\"\nAPRENDE puente");
+       VER(seQueja(w, "antes pon las PIEZAS"));
+       w.di("PIEZAS 4\nAPRENDE puente");
+       VER(seQueja(w, "no veo dos orillas"));
+       w.di("PIEZAS 4 largo=99");
+       VER(seQueja(w, "largo de 2 a 10"));
+       w.di("APRENDE fuego");
+       VER(seQueja(w, "solo sabe intentar un puente"));
+       VER(w.m->piezas() == 4);
+       w.di("QUITA piezas");
+       VER(w.m->piezas() == 0);
+       w.di("PIEZAS 4\nUNIVERSO \"otro\"").pasa(2);
+       VER(w.m->piezas() == 0);
+     }},
+    {"el instinto respeta la obra", [] {
+       Mundo w(320, 240);
+       w.di((std::string(ORILLAS) + DIEZ).c_str());
+       Instinto i;
+       bool relevo = false;
+       while (!w.m->aprendiz().cerrado && w.m->tiempo() < 400) {
+         w.m->tick();
+         relevo |= i.paso(*w.m);
+       }
+       VER(!relevo && i.actos == 0);
+       i.paciencia = 900;  // y si se queda, vuelve a intentarlo él solo
+       const float t = w.m->tiempo();
+       while (w.m->aprendiz().cerrado && w.m->tiempo() < t + 200) w.m->tick(), i.paso(*w.m);
+       VER(!w.m->aprendiz().cerrado && w.m->tiempo() > t + 80, N(w.m->tiempo() - t));
+       VER(w.cuenta("orilla") > 5000);
+     }},
     {"la arena cae y no se pierde", [] {
        Mundo w;
        w.di("UNIVERSO \"a\"\nPINTA arena rect 20 0 80 40");
@@ -879,7 +965,7 @@ static int bombardeo(u32 semilla, double segundos, int c, char** v) {
   z.semilla(semilla * 7919 + 17);
   static const char* const PIEZAS[] = {
       "UNIVERSO", "CIELO", "LUZ", "TEMPERATURA", "BORDE", "ESPEJO", "GRAVEDAD", "ELEMENTO", "REACCION", "CRIATURA", "ATRAE", "NACE", "PINTA", "DIBUJA", "EMISOR", "FUERZA", "VIENTO", "FIGURA",
-      "EXPLOTA", "TIEMBLA", "EXCITA", "DESTELLO", "DI", "TITULO", "PREGUNTA", "CALLA", "PAUSA", "DEDO", "QUITA", "CADA", "TRAS", "CUANDO", "SI", "REPITE", "HAZ", "toque", "agua", "lava", "fuego",
+      "EXPLOTA", "TIEMBLA", "EXCITA", "DESTELLO", "DI", "TITULO", "PREGUNTA", "CALLA", "PAUSA", "DEDO", "QUITA", "CADA", "TRAS", "CUANDO", "SI", "REPITE", "HAZ", "PIEZAS", "APRENDE puente", "largo=2,10,4", "{fallos}", "cerrado>0", "toque", "agua", "lava", "fuego",
       "arena", "madera", "neurona", "nuevo", "vacio", "pez", "pajaro", "oveja", "bicho", "tiburon", "solido", "polvo", "liquido", "gas", "todo", "rect", "circulo", "anillo", "poligono", "terreno",
       "techo", "manchas", "puntos", "texto", "formula", "brotes", "arbol", "\"HOLA\"", "\"¿qué? {agua} {reloj}\"", "\"sin(x*9+t)\"", "\"r-0.5\"", "\"..#|###\"", "\"", "50", "-20", "1e9", "99999999",
       "0", "0.5", "x=50", "y=1/0", "r=30", "c=#ff00aa,#123", "c=azul", "vida=2>humo", "vida=0.01>agua", "luz=9", "pulso=8", "d=0", "d=100", "cae=8", "fluye=12", "calor=10>vapor", "frio=50>hielo",

@@ -43,6 +43,7 @@ void Instinto::renace() {
   actos = 0;
   hechos = 0;
   ultimo = -1;
+  calma = 0;
   visto = -1;
 }
 
@@ -55,6 +56,8 @@ bool Instinto::paso(Motor& m) {
   }
   visto = t;
   if (discreto || m.ocupado() || m.preguntando()) return false;
+  if (m.construyendo()) calma = t + 90;  // a quien trabaja no se le molesta, y al acabar se deja ver lo hecho
+  if (t < calma) return false;
   const int quieto = m.signos().quieto;
   if (t > paciencia || quieto > 25) return true;
   // Si no se mueve nada, se adelanta; pero deja que se vea lo último que hizo.
@@ -63,6 +66,12 @@ bool Instinto::paso(Motor& m) {
   ultimaVez = t;
 
   int total = 0, elegido = -1;
+  if (m.piezas()) {  // una explosión o un terremoto dejarían la obra en el aire
+    if (!m.aprendiz().cerrado) return false;
+    actos++;
+    m.linea("DI \"Lo tira. Cree que puede hacerlo mejor.\"\nAPRENDE puente");
+    return false;
+  }
   for (int k = 0; k < N_IMPULSOS; k++) {
     const Impulso& i = IMPULSOS[k];
     if (k == ultimo || ((i.pide & UNA_VEZ) && (hechos >> k & 1))) continue;

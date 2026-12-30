@@ -25,8 +25,10 @@ async function abre(t, buzon, chip) {
   t.after(() => contexto.close());
   await contexto.route(/^https?:/, r => {
     const u = r.request().url();
-    if (!u.startsWith('https://raw.githubusercontent.com/M0NS0/papaproyect/claude/loving-thompson-qegbus/sesion/buzon.gen?')) return r.abort();
+    const api = u === 'https://api.github.com/repos/M0NS0/papaproyect/contents/sesion/buzon.gen?ref=claude/loving-thompson-qegbus';
+    if (!api && u !== 'https://raw.githubusercontent.com/M0NS0/papaproyect/refs/heads/claude/loving-thompson-qegbus/sesion/buzon.gen') return r.abort();
     pedidos.push(u);
+    if (api && buzon.tope) return r.fulfill({ status: 403, headers: { 'access-control-allow-origin': '*' }, body: '{"message":"API rate limit exceeded"}' });
     return r.fulfill({ status: buzon.estado || 200, contentType: 'text/plain', headers: { 'access-control-allow-origin': '*' }, body: buzon.t });
   });
   if (chip) await chip.conecta(contexto);
@@ -34,7 +36,7 @@ async function abre(t, buzon, chip) {
   p.on('pageerror', e => quejas.push(e.stack)).on('console', c => c.type() === 'error' && !/ERR_FAILED|status of [45]/.test(c.text()) && quejas.push(c.text()));
   await p.goto(pathToFileURL(archivo).href);
   await p.waitForFunction(() => document.getElementById('nombre').textContent !== 'Encendiendo');
-  return { p, quejas, pedidos, texto, leyes: () => p.locator('#leyes li').allTextContents(),
+  return { p, quejas, mira: () => p.click('#miraYa'), pedidos, texto, leyes: () => p.locator('#leyes li').allTextContents(),
     dice: (id, x, plazo = 25_000) => hasta(`que ${id} diga ${x}`, async () => x.test(await texto(id)), plazo) };
 }
 const FARO = 'UNIVERSO "Faro"\nLUZ 80\nPINTA agua rect 0 60 100 100';
@@ -44,16 +46,21 @@ test('sin placa, las cartas se ven en la página', COMO, async t => {
   await v.dice('menteDice', /A la espera/);
   assert.equal(await v.p.locator('#repite').isDisabled(), true);
   buzon.t = `# carta 2\n# un faro\n${FARO}\n`;
+  await v.mira();
   await v.dice('menteDice', /«Faro» \(carta 2\)/);
   await v.dice('nombre', /Faro/);
   assert.deepEqual(await v.leyes(), ['# un faro', ...FARO.split('\n')]);
   buzon.t = '# carta 1\nUNIVERSO "Una copia vieja"\n';  // el camino puede servir algo atrasado
   const n = v.pedidos.length;
-  await hasta('que vuelva a mirar', () => v.pedidos.length > n, 25_000);
+  await v.mira();
+  await hasta('que vuelva a mirar', () => v.pedidos.length > n);
+  await v.dice('menteDice', /carta 2/);
   buzon.t = '# carta 3\nLUZ 20\n';  // un retoque se suma a lo que hay
+  buzon.tope = true;                // y si GitHub dice basta, va por el otro camino
+  await v.mira();
   await v.dice('menteDice', /un retoque \(carta 3\)/);
   assert.deepEqual(await v.leyes(), ['# un faro', ...FARO.split('\n'), 'LUZ 20']);
-  assert.equal(new Set(v.pedidos).size, v.pedidos.length, 'cada vez una dirección distinta');
+  assert.match(v.pedidos.at(-1), /^https:..raw/);
 
   await v.p.click('#cuentale');
   const t1 = await hasta('el resumen copiado', () => v.p.evaluate(() => navigator.clipboard.readText()));
@@ -74,9 +81,9 @@ test('sin placa, las cartas se ven en la página', COMO, async t => {
 
 test('si el buzón falla se dice, y se recupera', COMO, async t => {
   const buzon = { t: '', estado: 503 }, v = await abre(t, buzon);
-  await v.dice('menteDice', /GitHub contesta 503/, 70_000);
+  await v.dice('menteDice', /GitHub contesta 503/, 40_000);
   Object.assign(buzon, { estado: 200, t: `# carta 5\n${FARO}` });
-  await v.dice('menteDice', /«Faro» \(carta 5\)/, 60_000);
+  await v.dice('menteDice', /«Faro» \(carta 5\)/, 90_000);  // sin tocar nada
   assert.deepEqual(v.quejas, []);
 });
 
@@ -88,6 +95,7 @@ test('con la placa por cable', { ...COMO, skip: COMO.skip || (!QEMU && 'falta QE
   await v.dice('placaDice', /demiurgo-\w+, conectada por el cable/, 60_000);
   await hasta('la carta que esperaba, en la placa', () => /^U Faro\r?$/m.test(chip.dicho), 40_000);
   buzon.t = '# carta 8\n# de noche\nLUZ 5\nPINTA fuego circulo 50 50 5\n';
+  await v.mira();
   await hasta('el retoque en la placa', () => chip.ordenes.includes('PINTA fuego circulo 50 50 5'), 30_000);
   assert.equal(chip.ordenes.some(o => /carta|de noche/.test(o)), false);
   await hasta('la página y la placa, iguales', async () => (await v.leyes()).at(-1) === 'PINTA fuego circulo 50 50 5');

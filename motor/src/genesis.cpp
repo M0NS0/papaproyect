@@ -348,7 +348,8 @@ struct Interprete {
       k = m.asegura(b, n);
       return k > 0 ? k : -1;
     }
-    return -1;
+    k = cual(b, n, "intentos,fallos,puestas,epoca,cerrado");
+    return k >= 0 ? MAX_ELEM + MAX_ESP + k : -1;
   }
   bool formula(const char* s, int n, Expresion& e) {
     if (e.compila(s, n, nombres, &m)) return true;
@@ -1249,12 +1250,42 @@ struct Interprete {
     m.dedoR = entre(num("r/radio", m.dedoModo == D_VIERTE ? 4 : 7), 0.5f, 40.0f);
   }
 
+  // PIEZAS 10 largo=4,6,8 c=#c91a09,#0055bf
+  void piezas() {
+    u8 l[MAX_PIEZA] = {4, 6, 8}, c[8][3] = {{201, 26, 9}, {0, 85, 191}, {242, 205, 55}, {35, 120, 65}, {254, 138, 24}};
+    int nl = 3, nc = 5;
+    if (Trozo* q = clave("largo/largos")) {
+      nl = 0;
+      for (int i = 0; i < q->nv && nl < MAX_PIEZA; i++) {
+        int v = 0;
+        const int a = i;
+        while (i < q->nv && esCifra(q->v[i]) && v < 1000) v = v * 10 + q->v[i++] - '0';
+        if (i == a || v < 2 || v > LARGO_MAX) return aviso("largo de 2 a 10 pivotes, separados por comas", q->v, q->nv);
+        l[nl++] = (u8)v;
+      }
+      if (!nl) return aviso("faltan los largos");
+    }
+    if (Trozo* q = clave("c/color/colores")) {
+      nc = leeColores(q->v, q->nv, c, 8);
+      if (!nc) return aviso("color no valido", q->v, q->nv);
+    }
+    const float n = num("n", 10);
+    if (n > MAX_PIEZA) aviso("caben 12 piezas");
+    m.ponPiezas(entero(n), l, nl, c, nc);
+  }
+  void aprende() {
+    Trozo* q = suelto();
+    if (!q || cual(q->s, q->n, "puente") < 0) return aviso("de momento solo sabe intentar un puente: APRENDE puente");
+    if (!m.nPieza) return aviso("antes pon las PIEZAS");
+    if (!m.aprende()) aviso("no veo dos orillas a la misma altura, una a cada lado, con un hueco en medio");
+  }
+
   void quita() {
     Trozo* q;
     bool algo = false;
     while ((q = suelto())) {
       algo = true;
-      switch (cual(q->s, q->n, "reglas/reflejos/regla,emisores/emisor,criaturas/seres,fuerza/viento/fuerzas,textos/texto/narracion,todo/materia,figura/figuras,estrellas")) {
+      switch (cual(q->s, q->n, "reglas/reflejos/regla,emisores/emisor,criaturas/seres,fuerza/viento/fuerzas,textos/texto/narracion,todo/materia,figura/figuras,estrellas,piezas/pieza")) {
         case 0:
           for (int i = 0; i < MAX_REGLA; i++) m.regla[i].tipo = R_LIBRE;
           m.usadoReglas = 0;
@@ -1275,11 +1306,13 @@ struct Interprete {
         case 5:
           for (int y = 0; y < m.h; y++) pon(m.g + m.idx(0, y), 0, m.w);
           m.nPart = 0;
+          m.quitaPiezas();
           break;
         case 6:
           for (int i = 0; i < MAX_ESP; i++) m.esp[i].figura = 0;
           break;
         case 7: m.nEstrellas = 0; break;
+        case 8: m.quitaPiezas(); break;
         default: {
           const int id = m.buscaElem(q->s, q->n), sp = id < 0 ? m.buscaEsp(q->s, q->n) : -1;
           if (id > 0) m.borraElem(id);
@@ -1387,7 +1420,8 @@ struct Interprete {
         "atrae/fuerzas,nace/suelta,pinta/pintar/llena,dibuja/dibujar,emisor/fuente,"         // 15..19
         "fuerza/campo,viento,figura/formacion,explota/explosion,tiembla/terremoto,"          // 20..24
         "excita,destello/relampago/flash,di/narra/dice,titulo,pregunta,"                     // 25..29
-        "calla/silencio,pausa/espera,dedo/tactil,quita/borra/elimina,haz";                   // 30..34
+        "calla/silencio,pausa/espera,dedo/tactil,quita/borra/elimina,haz,"                   // 30..34
+        "piezas/pieza/bloques,aprende/construye";                                            // 35, 36
     orden_ = t[0].s;
     nOrden = t[0].n;
     const int c = t[0].v || t[0].texto ? -1 : cual(t[0].s, t[0].n, ORDENES);
@@ -1525,6 +1559,8 @@ struct Interprete {
       case 32: dedo(); break;
       case 33: quita(); break;
       case 34: break;
+      case 35: piezas(); break;
+      case 36: aprende(); break;
       default:
         nOrden = 0;
         return aviso("no conozco la orden", t[0].s, t[0].n);
@@ -1856,6 +1892,7 @@ void Motor::borraTodo() {
   for (int k = 0; k < 3; k++)
     for (int c = 0; c < 3; c++) cieloMeta[k][c] = NOCHE[k][c];
   quitaFuerza();
+  quitaPiezas();
   temblor = 0;
   sacudeX = 0;
   for (int c = 0; c < 3; c++) destello[c] = 0;

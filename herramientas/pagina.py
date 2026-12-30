@@ -30,7 +30,7 @@ def junta(ruta, hechos, orden):
 
 
 def construye(carpeta, titulo, conecta, salida):
-    """conecta: el único sitio de internet, tipografías aparte, con el que podrá hablar la página."""
+    """conecta: los únicos sitios de internet, tipografías aparte, con los que podrá hablar la página."""
     orden = []
     junta(raiz / carpeta / "pagina.mjs", {}, orden)
     cerebro = "\n".join(orden)

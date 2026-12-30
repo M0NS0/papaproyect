@@ -20,7 +20,7 @@ class Instinto {
 
  private:
   Azar azar;
-  float proximo = 0, ultimaVez = 0, visto = -1;
+  float proximo = 0, ultimaVez = 0, visto = -1, calma = 0;
   u32 hechos = 0;
   int ultimo = -1;
 };

@@ -169,6 +169,7 @@ void Motor::tick() {
   pasoPresion();
   pasoMateria();
   pasoCriaturas();
+  pasoPiezas();
   pasoCalor();
   pasoAire();
   pasoLuz();
@@ -824,7 +825,7 @@ void Motor::latido() {
     if (part[i].esp < MAX_ESP) n[part[i].esp]++, vivos++;
   for (int k = 0; k < MAX_ESP; k++) sig.pct[MAX_ELEM + k] = (float)n[k];
   sig.vivos = vivos;
-  sig.quieto = sig.cambio < 0.25f && vivos == 0 ? sig.quieto + 1 : 0;
+  sig.quieto = sig.cambio < 0.25f && vivos == 0 && !nPieza ? sig.quieto + 1 : 0;
 }
 
 void Motor::colorElem(int i, u8* rgb) const {

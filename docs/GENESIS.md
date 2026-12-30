@@ -104,7 +104,15 @@ ATRAE rojo azul -30
 - `EMISOR materia x y ritmo=60 vx=0 vy=0 abre=0 ancho=0 dura=s` chorro continuo de materia o criaturas; `ritmo` por segundo, `vy` negativo lanza hacia arriba, `abre` lo dispersa, `ancho` lo reparte en % de la pantalla (lluvia: `EMISOR agua 50 0 ritmo=300 ancho=100`). `x` e `y` pueden moverse: `x=50+40*sin(t)`.
 - `VIENTO dx dy` y `VIENTO no`. `FUERZA "fx" "fy"` empuja lo ligero, lo que vuela y lo que flota: remolino `FUERZA "-y*2" "x*2"`.
 - `EXPLOTA x y r [materia]`, `TIEMBLA fuerza segundos`, `DESTELLO #color`, `EXCITA x y r` enciende la neurona.
-- `QUITA cosas`: una materia, una criatura, `emisores`, `reglas`, `criaturas`, `textos`, `fuerza` o `todo`.
+- `QUITA cosas`: una materia, una criatura, `emisores`, `reglas`, `criaturas`, `textos`, `fuerza`, `piezas` o `todo`.
+
+## Piezas y un aprendiz
+
+`PIEZAS 10 largo=4,6,8 c=#c91a09,#0055bf` cuelga arriba hasta 12 piezas de encaje, como las de LEGO, de 2 a 10 pivotes de largo; largos y colores se repiten en orden. Son cuerpos rígidos: pesan, chocan, vuelcan y ruedan. Se apoyan en las materias sólidas, y las sueltas y las criaturas las atraviesan.
+
+`APRENDE puente` pone a alguien a moverlas para unir dos orillas: dos plataformas sólidas a la misma altura, una pegada a cada lado, con un hueco de unos 20 pivotes (cada pivote mide un 2,8 % del ancho). Nadie le dice cómo. Prueba, falla, apunta hasta dónde aguanta cada pieza y corrige el pulso; tras siete fallos todo se derrumba y empieza otra época con lo que sabe. Las barras que salen bajo la pieza son lo que cree que pasará en cada sitio. El dedo sopla la pieza que está cayendo. Repetir `APRENDE puente` lo tira y lo rehace sin olvidar.
+
+En fórmulas y textos: `intentos`, `fallos`, `puestas`, `epoca` y `cerrado` (1 cuando el puente está hecho). Da para contar su historia: `CUANDO cerrado>0 HAZ DI "Lo logró en {epoca} épocas."`. Para que necesite las diez, que haga falta llegar lejos con todas: `largo=6,8,6,4,6,8,6,8,6,6`.
 
 ## Tiempo y reflejos
 

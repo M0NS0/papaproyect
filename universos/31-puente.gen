@@ -1,0 +1,14 @@
+UNIVERSO "El puente"
+CIELO #f4f6f9 #e6ebf0 #cdd6de
+LUZ 100
+ELEMENTO orilla solido c=#c4ccd4,#b4bdc7
+PINTA orilla rect 0 74 22 100
+PINTA orilla rect 78 74 100 100
+PIEZAS 10 largo=6,8,6,4,6,8,6,8,6,6 c=#c91a09,#0055bf,#f2cd37,#237841,#fe8a18
+APRENDE puente
+DI "Hay alguien aquí que quiere cruzar. No sabe cómo."
+CUANDO epoca>1 y cerrado<1 HAZ DI "Época {epoca}. {fallos} fallos de {intentos}: ya sabe un poco más."
+CUANDO epoca>2 y cerrado<1 HAZ DI "Época {epoca}. Ha aprendido hasta dónde puede volar una pieza."
+CUANDO epoca>3 y cerrado<1 HAZ DI "Época {epoca}. Esta vez casi no duda."
+CUANDO cerrado>0 HAZ TITULO "Ya se puede cruzar" ; DI "{intentos} intentos, {fallos} caídas, {epoca} épocas. Nadie le dijo cómo."
+CUANDO toque HAZ SI cerrado>0 HAZ APRENDE puente ; DI "Lo tira para volver a hacerlo. Se acuerda de todo."

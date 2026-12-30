@@ -36,6 +36,9 @@ constexpr int MAX_ESTRELLAS = 120;
 constexpr int LADO = 8;         // bloque de luz, temperatura y gravedad
 constexpr int LADO_F = 16;      // bloque del aire
 constexpr int LADO_C = 32;      // casilla para buscar vecinos entre criaturas
+constexpr int MAX_PIEZA = 12;   // piezas rígidas
+constexpr int LARGO_MAX = 10;   // pivotes de la más larga
+constexpr int N_CUENTAS = 5;    // lo que lleva hecho el aprendiz: intentos, fallos, puestas, epoca, cerrado
 constexpr int TPS = 32;         // pasos por segundo de universo
 constexpr u8 BORDE = 0x0F;      // átomo imposible que rodea la pantalla
 constexpr u8 NADIE = 0xFF;
@@ -148,6 +151,32 @@ struct Emisor {
   float ritmo, acum, vx, vy, abre, ancho, resta;
 };
 
+// Una pieza rígida, con sus pivotes de encaje. x, y: su centro. No es materia: va por encima.
+enum EstadoPieza : u8 { P_ESPERA, P_MANO, P_SUELTA, P_PUESTA, P_CAE, P_VUELVE };
+struct Pieza {
+  float x, y, a, vx, vy, va;
+  float casaX, casaY;  // su sitio en la fila de arriba
+  float obraX, obraY;  // y en la obra, si está puesta
+  float brillo;
+  u8 largo, col[3];
+  EstadoPieza estado;
+  u8 lado, nivel;
+};
+
+// Quien las mueve (piezas.cpp). Mide en pivotes desde el borde de cada orilla.
+enum FaseAprendiz : u8 { A_NADA, A_ELIGE, A_LLEVA, A_TANTEA, A_CAE, A_DERRUMBE, A_HECHO };
+struct Aprendiz {
+  FaseAprendiz fase;
+  bool tocado, cerrado;
+  u8 lado, nivel[2];
+  i8 cual, vuelo, punta[2];   // qué pieza lleva, cuánto la hará volar y hasta dónde llega cada lado
+  int ancho, quieta;
+  int epoca, intentos, fallos, puestas, seguidos;
+  float reloj, orillaX[2], orillaY[2], metaX, metaY, manoX, duda, temblor;
+  float desvio, cree, pulso;  // lo que se le va la mano, lo que cree que se le va y lo que le tiembla
+  float si[LARGO_MAX + 1][LARGO_MAX], no[LARGO_MAX + 1][LARGO_MAX];  // veces que vio aguantar y caer cada vuelo
+};
+
 enum TipoRegla : u8 { R_LIBRE, R_CADA, R_TRAS, R_CUANDO, R_TOQUE };
 struct Regla {
   TipoRegla tipo;
@@ -164,7 +193,7 @@ struct Evento {
 };
 
 struct Signos {        // constantes vitales: lo que "siente" la IA
-  float pct[MAX_ELEM + MAX_ESP];  // % de cada elemento, nº de cada criatura
+  float pct[MAX_ELEM + MAX_ESP + N_CUENTAS];  // % de cada elemento, nº de cada criatura, cuentas del aprendiz
   float cambio;        // 0..100, qué parte de la materia se está moviendo
   float variedad;      // 0..100, entropía de la mezcla
   float calor;         // temperatura media
@@ -244,6 +273,10 @@ class Motor {
   float temperaturaEn(int x, int y) const { return T[bloque(x, y)]; }
   bool cumple(const char* formula);         // ¿se cumple? (falso si nombra algo que aquí no existe)
   bool caeAbajo() const { return modoG == G_UNIFORME && gDicho == 64; }
+  bool construyendo() const { return apr.fase != A_NADA && apr.fase != A_HECHO; }
+  int piezas() const { return nPieza; }
+  const Aprendiz& aprendiz() const { return apr; }
+  const Pieza& unaPieza(int i) const { return pieza[i]; }
   bool conFuerza() const { return hayFuerza; }
   bool preguntando() const { return nOpcion > 0; }
 
@@ -351,6 +384,12 @@ class Motor {
   bool midiendo = false;      // ensayo de una PINTA: mide hueco y total sin tocar nada
   int medida[2] = {0, 0};
 
+  // ---- piezas rígidas
+  Pieza pieza[MAX_PIEZA];
+  int nPieza = 0;
+  float pivote = 9, altoPieza = 11;
+  Aprendiz apr;
+
   // ---- textos superpuestos
   char narra[160];
   float narraT = 0;
@@ -438,6 +477,24 @@ class Motor {
   inline bool pasa(const Especie& e, int x, int y) const {
     return dentro(x, y) && ((e.en | mascGases | mascBlandos) >> (g[idx(x, y)] >> 4) & 1);
   }
+
+  // piezas.cpp
+  void ponPiezas(int n, const u8* largos, int nl, const u8 (*col)[3], int nc);
+  void quitaPiezas();
+  bool aprende();  // falso si no hay piezas o no ve dos orillas a la misma altura
+  void pasoPiezas();
+  bool choca(float x, float y, float& nx, float& ny, float& d) const;
+  int muevePieza(Pieza& p);
+  bool buscaOrillas();
+  float fe(int l, int o) const;
+  float lugar(int s, float u) const;
+  void cabe(int l, int s, int& o0, int& o1) const;
+  void elige();
+  void apunta(int l, int o, bool bien);
+  void suceso(bool bien, bool aprendido);
+  void recoge(Pieza& p);
+  void derrumba();
+  void pintaPiezas(int y0, int filas, u16* d, bool inv, bool vuelta);
 
   // pintor.cpp
   void calculaLut();

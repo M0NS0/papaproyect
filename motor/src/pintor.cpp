@@ -70,6 +70,7 @@ void Motor::pintar(int y0, int filas, u16* d, bool inv) {
 
 void Motor::pintaFranja(int y0, int filas, u16* d, bool inv, bool vuelta) {
   for (int q = 0; q < filas; q++) pintaFila(vuelta ? h - 1 - (y0 + q) : y0 + q, d + q * w, inv);
+  if (nPieza) pintaPiezas(y0, filas, d, inv, vuelta);
   if (nPart) pintaCriaturas(y0, filas, d, inv, vuelta);
   if (espejo & 1)
     for (int q = 0; q < filas; q++) {

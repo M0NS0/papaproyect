@@ -8,7 +8,7 @@ Puedes pedirle lo que quieras («un faro en plena tormenta», «un reloj hecho d
 
 ## Probarlo sin placa
 
-Abre `web/index.html` en el navegador. Es el mismo motor que corre en el ESP32, con treinta universos que se pueden tocar, inclinar y reescribir. No necesita conexión ni IA.
+Abre `web/index.html` en el navegador. Es el mismo motor que corre en el ESP32, con treinta y un universos que se pueden tocar, inclinar y reescribir. No necesita conexión ni IA.
 
 ## Ponerlo en la placa
 
@@ -54,7 +54,17 @@ La placa ya funciona sola. Va pasando por los universos que lleva dentro y los a
 
 ## Darle una mente
 
-Hay dos maneras. Gemini tiene una parte gratis y no hay que instalar nada. Con Claude se paga por uso, pero va también por WiFi y desde el móvil.
+Hay tres maneras. Con una sesión de Claude Code vale el plan que ya tengas de Claude, y le pides los mundos en la conversación. Gemini tiene una parte gratis y tampoco hay que instalar nada. Con la API de Claude se paga por uso, pero la IA actúa sola, y va también por WiFi y desde el móvil.
+
+### Con una sesión de Claude Code
+
+Claude escribe el universo, lo prueba en el motor y lo deja en el buzón de este repositorio, [`sesion/buzon.gen`](sesion/buzon.gen). Una página lo recoge y se lo pasa a la placa por el cable.
+
+1. Descarga [`sesion/demiurgo-sesion.html`](sesion/demiurgo-sesion.html) y ábrelo con Chrome o Edge.
+2. Enchufa la placa, cierra la página del instalador, que ocupa el cable, y pulsa Conectar.
+3. Pide en la conversación lo que quieras. Llega solo en poco más de un minuto, o al momento con Mirar ahora.
+
+Claude no ve la placa. Si algo sale raro, pulsa «Copiar cómo va, para Claude» y pégalo en la conversación. No hay claves de por medio, pero el repositorio es público: cualquiera puede leer lo que pasa por el buzón. En una copia tuya del proyecto, cambia la dirección al principio de `sesion/pagina.mjs` y la rama en `sesion/manda.py`, y ejecuta `python3 sesion/construir.py`.
 
 ### Con Gemini, desde el navegador
 
@@ -69,7 +79,7 @@ Pide lo que quieras: sale en la placa y en la página a la vez. Mientras la pág
 - **A Google le llega** lo que escribes, la hora, las leyes y el estado del universo, y una imagen de lo que hay en la pantalla. Fuera del Espacio Económico Europeo, Suiza y el Reino Unido, Google puede usar lo que envías con la parte gratis para mejorar sus productos.
 - **[Los términos](https://aistudio.google.com/docs/terms)** piden tener 18 años. En Europa la parte gratis vale para usarla tú, no para ofrecer la página a otros.
 
-### Con Claude, por WiFi o por cable
+### Con la API de Claude, por WiFi o por cable
 
 El cerebro es un programa que corre en tu ordenador y conecta la placa con Claude. Necesita [Node](https://nodejs.org) 20.12 o posterior y una cuenta de la API de Claude, que se paga aparte de claude.ai.
 
@@ -135,9 +145,15 @@ CADA 12 HAZ EMISOR lava 50 38 ritmo=150 vy=-80 abre=25 dura=1.5
 DEDO lava 3
 ```
 
-Se pueden inventar materias, reacciones entre ellas, criaturas con sus gustos y sus miedos, juegos con reglas, relojes. Todo está en [docs/GENESIS.md](docs/GENESIS.md), que es también lo que lee la IA, y los treinta ejemplos en [universos/](universos). El mayor ocupa 867 bytes.
+Se pueden inventar materias, reacciones entre ellas, criaturas con sus gustos y sus miedos, juegos con reglas, relojes. Todo está en [docs/GENESIS.md](docs/GENESIS.md), que es también lo que lee la IA, y los ejemplos en [universos/](universos).
 
-![Los treinta universos](docs/universos.jpg)
+![Treinta de los universos](docs/universos.jpg)
+
+### Un mundo que aprende
+
+En «El puente», alguien intenta unir dos orillas con diez piezas de encaje. No sigue ningún guion: no sabe hasta dónde puede volar una pieza sin volcar ni que su mano se desvía, y tiene que descubrirlo a base de caídas. Tras siete fallos todo se viene abajo y empieza otra época con lo que ya sabe. En 32 vidas simuladas cerró el arco todas las veces, en tres o cuatro épocas y unos dos minutos. Con el mismo motor pero sin memoria, ninguna de 24 en un cuarto de hora.
+
+![Fracasa, aprende y cierra el arco](docs/puente.png)
 
 Para añadir uno tuyo, déjalo en `universos/` y ejecuta `web/construir.sh`. Sale en las páginas y va dentro del firmware la próxima vez que lo grabes.
 
@@ -156,6 +172,7 @@ Para añadir uno tuyo, déjalo en `universos/` y ejecuta `web/construir.sh`. Sal
 | `web/` | La página: simulador y mando |
 | `cerebro/` | El servidor que habla con Claude |
 | `gemini/` | La página que habla con Gemini, con el mismo director dentro |
+| `sesion/` | El buzón de Claude Code, y la página que lo lleva a la placa |
 | `universos/`, `docs/` | Los ejemplos y la guía del lenguaje |
 | `pruebas/`, `herramientas/` | Comprobaciones, y lo que genera los archivos derivados |
 
@@ -174,4 +191,4 @@ Funciona en una placa de verdad: una ESP32-2432S028 de dos USB, grabada con el i
 
 El motor, las páginas, el cerebro y el instalador pasan sus pruebas, y el firmware arranca en el emulador con una pantalla simulada de cada tipo. Allí se configura desde su portal, encuentra el cerebro por la red, cumple lo que le dicta y se repone si se corta.
 
-Si un universo pide más de lo que el chip puede dar, va a cámara lenta en vez de a tirones. `!estado` dice los pasos por segundo: lo normal son 32. Queda por probar todo lo que necesita una clave de verdad: ni Claude ni Gemini han contestado todavía fuera de las pruebas simuladas.
+Si un universo pide más de lo que el chip puede dar, va a cámara lenta en vez de a tirones. `!estado` dice los pasos por segundo: lo normal son 32. La página de Gemini falla con una clave de verdad: dice que Google ha dejado de contestar, y no se ha averiguado por qué. La API de Claude no se ha probado fuera de la simulación. El buzón lee de GitHub de verdad, pero con una placa emulada, y «El puente» no se ha visto todavía en una placa.
