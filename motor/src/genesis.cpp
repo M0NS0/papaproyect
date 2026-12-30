@@ -1348,6 +1348,7 @@ struct Interprete {
       if (cual(q->s, q->n, "doble/espejo") < 0) return aviso("no entiendo", q->s, q->n);
       p.doble = true;
     }
+    p.pedida = m.deCola || (m.tejiendo && m.inventor.vivo && m.inventor.pedido);
     if (!fallo) p.viva = true;
   }
 
@@ -2521,9 +2522,11 @@ void Motor::pasoCola() {
     pausa -= 1.0f / TPS;
     return;
   }
-  if (pluma.viva) return pasoPluma();
-  if (inventor.vivo) return pasoInventor();
-  for (int l = 0; l < 4 && !obraViva && !pluma.viva && pausa <= 0 && disolucion <= 0 && colaIni != colaFin; l++) {
+  // Lo que ha pedido la cola se acaba antes de seguir con ella. Lo que se le ocurre a quien vive aquí,
+  // no: si llega algo de fuera, pasa delante.
+  if (pluma.viva && (pluma.pedida || colaIni == colaFin)) return pasoPluma();
+  if (inventor.vivo && (inventor.pedido || colaIni == colaFin)) return pasoInventor();
+  for (int l = 0; l < 4 && !obraViva && !(pluma.viva && pluma.pedida) && !(inventor.vivo && inventor.pedido) && pausa <= 0 && disolucion <= 0 && colaIni != colaFin; l++) {
     char b[MAX_LINEA];
     int n = 0, i = colaIni;
     bool hay = false;
@@ -2535,12 +2538,14 @@ void Motor::pasoCola() {
     }
     if (!hay) {
       if (usadoCola() >= TAM_COLA - 1) colaIni = colaFin;  // una línea sin fin no es Génesis
+      if (pluma.viva) pasoPluma();  // aún no ha llegado entera
+      else if (inventor.vivo) pasoInventor();
       return;
     }
     colaIni = i;
-    tejiendo = true;
+    tejiendo = deCola = true;
     ejecuta(b, n);
-    tejiendo = false;
+    tejiendo = deCola = false;
   }
 }
 

@@ -263,7 +263,7 @@ struct Habitante {
 constexpr int N_TINTA = 6;
 extern const char* const FIGURAS;
 struct Pluma {
-  bool viva, doble;
+  bool viva, doble, pedida;     // pedida: la espera lo que venga detrás en la cola
   u8 fig, sim, por, ritmo, nMat, tinta, mat[N_TINTA];
   i8 sobre;
   int n, k;
@@ -287,7 +287,7 @@ constexpr int N_VAR = 8, N_NIVEL = 6;
 struct Inventor {
   Azar az;
   u32 semilla;
-  bool vivo, gesto;
+  bool vivo, gesto, pedido;
   u8 nivel, veces[N_NIVEL];
   i16 mundo;                    // cuál de los del repertorio, o -1
   const char* donde[N_NIVEL];   // por qué línea va cada norma abierta
@@ -398,6 +398,7 @@ class Motor {
   const Pieza& unaPieza(int i) const { return pieza[i]; }
   bool habitado() const { return hab.vivo; }
   const Habitante& habitante() const { return hab; }
+  const Inventor& invento() const { return inventor; }
   const Recuerdos& recuerdos();             // lo que hay que guardar para que mañana sea el mismo
   bool recuerda(const void* r, int n);      // también los de versiones anteriores
   int cuentaHabitante(char* b, int tam) const;
@@ -503,7 +504,7 @@ class Motor {
   char pendiente[MAX_LINEA];  // el UNIVERSO que espera a que se disuelva el anterior
   Obra obra;
   Obra obraYa;                // la de un reflejo: se pinta de golpe
-  bool obraViva = false, tejiendo = false;
+  bool obraViva = false, tejiendo = false, deCola = false;
   int profundidad = 0;
   float vueltaRep = 0;        // la "i" de REPITE
   bool midiendo = false;      // ensayo de una PINTA: mide hueco y total sin tocar nada

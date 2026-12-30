@@ -341,6 +341,7 @@ void Motor::empiezaMundo(int k, u32 semilla_) {
   olvida(v, true);
   paleta("", 0);
   abre(MUNDOS[k].leyes);
+  v.pedido = deCola;
   v.vivo = true;
 }
 
@@ -416,13 +417,15 @@ static bool conBichos(const char* s) {
 }
 bool Motor::haceGesto(int k, u32 semilla_) {
   Inventor& v = inventor;
-  if (v.vivo || pluma.viva) return false;
+  if ((v.vivo || pluma.viva) && !deCola) return false;
   if (k < 0 && (k = gestoDe(nullptr, semilla_)) < 0) return false;
   if (hab.vivo) haceSitio(4, conBichos(GESTOS[k].leyes));
   v.semilla = semilla_ ? semilla_ : 1;
   v.az.semilla(revuelve(v.semilla + 3));
   v.nivel = 0;
   v.gesto = true;
+  v.pedido = deCola;
+  pluma.viva = false;
   olvida(v, false);
   abre(GESTOS[k].leyes);
   hecho = (i16)k;
@@ -449,6 +452,7 @@ bool Motor::haceFinal(int k, u32 semilla_) {
   v.az.semilla(revuelve(v.semilla + 5));
   v.nivel = 0;
   v.gesto = true;
+  v.pedido = deCola;
   olvida(v, false);
   abre(FINALES[k].leyes);
   hecho = (i16)(256 + k);

@@ -453,6 +453,28 @@ static std::vector<Caso> FISICA = {
        VER(q.forma[O_OJOS] >= 1);
        VER(RECUERDOS_1 == 126);  // lo que ya hay guardado en las placas
      }},
+    {"lo que llega de fuera no espera a que acabe de imaginar", [] {
+       int medias = 0;
+       for (int s = 1; s <= 12; s++) {
+         Mundo w(160, 120, 200, s * 37);
+         w.di("UNIVERSO \"\"\nHABITANTE").pasa(0.5f + s * 0.4f);
+         const Inventor& v = w.m->invento();
+         medias += v.vivo;
+         const char* t = "UNIVERSO \"Mío\"\nELEMENTO sal polvo\nPINTA sal rect 0 85 100 100\n";
+         w.m->encolar(t, (int)strlen(t));
+         w.pasa(3);
+         VER(!strcmp(w.m->nombreUniverso(), "Mío") && w.cuenta("sal") > 1000, N(w.cuenta("sal")));
+         sinErrores(w);
+       }
+       VER(medias >= 4, N(medias));
+       Mundo w(160, 120, 200, 5);  // y lo que se pide seguido va por orden
+       const char* t = "UNIVERSO \"\"\nINVENTA volcan\nPINTA vacio rect 0 0 100 100\n";
+       w.m->encolar(t, (int)strlen(t));
+       w.pasa(1);
+       VER(w.m->invento().vivo);
+       for (int k = 0; k < 60 * TPS && w.m->invento().vivo; k++) w.m->tick();
+       VER(!w.m->invento().vivo);
+     }},
     {"si la placa no llega, aligera el mundo", [] {
        Mundo w(160, 120, 200, 3);
        w.di("UNIVERSO \"\"\nHABITANTE").pasa(30);
