@@ -347,6 +347,20 @@ def guarda(p):
     p.di("!fin")
     p.hasta(r"^I no se ha guardado$")
     bien("guarda un universo, lo carga y cuenta sus leyes")
+    # Los que no caben de una vez en la cola del motor entran por partes, y mientras tanto le hablan.
+    for id in ("largo", "dali"):
+        p.di(f"!carga {id}")
+        p.hasta(f"^C {id}$")
+        antes = len(p.lineas)
+        p.di(*[f'DI "{k}"' for k in range(60)], "!estado")
+        p.hasta(r"^I memoria libre", 30)
+        assert not (mal := [l for l in p.lineas[antes:] if l.startswith("E ")]), mal
+    bien("lo que le dicen mientras carga un universo largo no le parte las leyes")
+    for _ in range(40):  # más de una ronda entera
+        p.di("!carga dali", "!siguiente")
+        p.hasta(r"^C dali$")
+        assert (otro := p.hasta(r"^C (\S+)").group(1)) != "dali", "el siguiente es el mismo"
+    bien("el siguiente universo nunca es el que ya está puesto")
 
 
 def tras_apagon(p):

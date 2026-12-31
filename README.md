@@ -8,7 +8,7 @@ Puedes pedirle lo que quieras («un faro en plena tormenta», «un reloj hecho d
 
 ## Probarlo sin placa
 
-Abre `web/index.html` en el navegador. Es el mismo motor que corre en el ESP32, con treinta y dos universos que se pueden tocar, inclinar y reescribir. No necesita conexión ni IA.
+Abre `web/index.html` en el navegador. Es el mismo motor que corre en el ESP32, con treinta y tres universos que se pueden tocar, inclinar y reescribir. No necesita conexión ni IA.
 
 ## Ponerlo en la placa
 

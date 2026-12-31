@@ -115,29 +115,46 @@ bool cargaUniverso(const char* pedido) {
 }
 void cargaOtro() {
   const int n = N_DE_FABRICA + nGuardados;
-  int quedan = n, k = 0;
-  for (int i = 0; i < n; i++) quedan -= vistos[i];
-  if (quedan <= 0) {  // otra ronda, sin empezar por el que ya está puesto
-    vistos.reset();
-    vistos.set(ultimo);
-    quedan = ultimo < n ? n - 1 : n;
-  }
-  for (int salta = random(quedan); vistos[k] || salta-- > 0;) k++;
-  vistos.set(ultimo = k);
   char id[32];
-  if (k < N_DE_FABRICA) cargaUniverso(DE_FABRICA[k].id);
-  else if (nombreGuardado(k - N_DE_FABRICA, id)) cargaUniverso(id);
+  do {  // nunca el que ya está puesto
+    int quedan = n, k = 0;
+    for (int i = 0; i < n; i++) quedan -= vistos[i];
+    if (quedan <= 0) {  // otra ronda, sin empezar por el último
+      vistos.reset();
+      vistos.set(ultimo);
+      quedan = ultimo < n ? n - 1 : n;
+    }
+    for (int salta = random(quedan); vistos[k] || salta-- > 0;) k++;
+    vistos.set(ultimo = k);
+    id[0] = 0;
+    if (k < N_DE_FABRICA) strlcpy(id, DE_FABRICA[k].id, sizeof id);
+    else nombreGuardado(k - N_DE_FABRICA, id);
+  } while (!strcmp(id, actual));
+  cargaUniverso(id);
 }
 
+// Por renglones enteros: un universo largo no cabe de una vez en la cola del motor y, mientras
+// entra, otros también le hablan. A media línea, lo suyo partiría una ley en dos.
+static bool dictaRenglon(const char* s, int n) {
+  if (universo.huecoCola() < n + 1) return false;
+  universo.encolar(s, n);
+  universo.encolar("\n", 1);
+  return true;
+}
 void dictaMemoria() {
-  if (rollo) {
-    rollo += universo.encolar(rollo, strlen(rollo));
-    if (!*rollo && universo.encolar("\n", 1)) rollo = nullptr;
-  } else if (libro) {
-    char b[128];
-    const int n = libro.read((uint8_t*)b, min((int)sizeof b, universo.huecoCola()));
-    if (n > 0) universo.encolar(b, n);
-    else if (!libro.available() && universo.encolar("\n", 1)) libro.close();
+  while (rollo) {
+    const int n = strcspn(rollo, "\n");
+    if (!dictaRenglon(rollo, n)) return;
+    rollo += n;
+    if (!*rollo || !*++rollo) rollo = nullptr;
+  }
+  char b[MAX_LINEA];
+  while (libro && universo.huecoCola() >= (int)sizeof b) {
+    int n = 0, c;
+    while ((c = libro.read()) >= 0 && c != '\n')
+      if (n < (int)sizeof b - 1) b[n++] = c;
+    dictaRenglon(b, n);
+    if (c < 0) libro.close();
   }
 }
 
