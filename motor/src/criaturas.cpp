@@ -553,7 +553,7 @@ void Motor::pasoEmisores() {
 
 // ---------------------------------------------------------------- el dedo de la persona
 void Motor::pasoDedo() {
-  if (!dedoAbajo) return;
+  if (!dedoAbajo || quieta()) return;  // quieto del todo está dando un corazón, no vertiendo
   const int R = mayor(1, (int)(dedoR * menor(w, h) * 0.01f));
   const int dx = dedoX - dedoPX, dy = dedoY - dedoPY;
   const int pasos = 1 + (int)(raiz((float)(dx * dx + dy * dy)) / mayor(1, R));

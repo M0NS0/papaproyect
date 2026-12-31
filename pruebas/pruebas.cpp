@@ -202,15 +202,20 @@ static std::vector<Caso> FISICA = {
          if (!z) continue;
          w.pasa(5);
          const float antes = a.confianza;
-         const int x = z->x + a.lado;  // el muro: en medio puede haber un arco
          for (int k = 0; k < TPS; k++) w.m->toque(80, 6, true), w.m->tick();
          w.m->toque(80, 6, false);
          w.pasa(0.1f);
          mas += a.confianza > antes;
          w.pasa(20);
          const float luego = a.confianza;
-         for (int k = 0; k < 2 * TPS; k++) w.m->toque(x, z->base - 8 - (k & 7), true), w.m->tick();
-         w.m->toque(x, z->base - 6, false);
+         int x = 0, y = 0;  // donde haya pared: puede tener arcos y ventanas
+         for (int v = 0; v < 3000 && !x; v++) {
+           const int i = z->x + v % (z->idea.ancho * a.lado), j = z->base - 4 - v / (z->idea.ancho * a.lado);
+           if (i > 6 && i < 154 && j > 12 && w.m->tipoElem(w.m->atomo(i, j) >> 4) == SOLIDO && w.m->atomo(i, j) > 15) x = i, y = j;
+         }
+         VER(x);
+         for (int k = 0; k < 2 * TPS; k++) w.m->toque(x, y - (k & 7), true), w.m->tick();
+         w.m->toque(x, y, false);
          w.pasa(0.1f);
          menos += a.confianza < luego;
          rabia += a.rabia > 0.2f;
@@ -474,6 +479,137 @@ static std::vector<Caso> FISICA = {
        VER(w.m->invento().vivo);
        for (int k = 0; k < 60 * TPS && w.m->invento().vivo; k++) w.m->tick();
        VER(!w.m->invento().vivo);
+     }},
+    {"el dedo quieto da un corazón, uno por vez, y mientras tanto no vierte", [] {
+       Mundo w(160, 120, 200, 3);
+       w.di("UNIVERSO \"\"\nPINTA roca rect 0 60 100 100\nDEDO agua r=4");
+       auto toca = [&](int x, int y, float seg, int tiembla = 0) {
+         for (int k = 0; k < seg * TPS; k++) w.m->toque(x + (k & 1 ? tiembla : 0), y, true), w.pasa(1.0f / TPS).pinta();
+         w.m->toque(x, y, false);
+         w.pasa(1.0f / TPS);
+       };
+       auto corazones = [&] {
+         int n = 0;
+         for (auto& e : w.eventos) n += e[0] == '0' + E_GUSTA;
+         return n;
+       };
+       toca(80, 90, 1.8f);
+       VER(corazones() == 0);
+       toca(80, 90, 6, 3);  // un cristal que tiembla, y aunque se deje mucho rato
+       VER(corazones() == 1, N(corazones()));
+       VER(w.hay("50 75 roca"), w.eventos.empty() ? "" : w.eventos.back());
+       VER(w.m->corazon() == 0);
+       toca(80, 30, 2.3f);
+       VER(corazones() == 2 && w.m->corazon() > 0);
+       w.pasa(2).pinta();
+       const int agua = w.cuenta("agua");
+       VER(agua > 100, N(agua));
+       w.di("QUITA todo");
+       for (int k = 0; k < 4 * TPS; k++) w.m->toque(20 + k % 60 * 2, 20, true), w.pasa(1.0f / TPS);  // en marcha vierte sin parar y no da nada
+       w.m->toque(80, 20, false);
+       VER(corazones() == 2 && w.cuenta("agua") > 600, N(w.cuenta("agua")));
+       sinErrores(w);
+       w.di("PREGUNTA \"¿Sigo?\" \"Sí\" \"No\"");  // contestar no es dar un corazón
+       w.m->toque(30, 110, true), w.pasa(1);
+       w.m->toque(30, 110, false), w.pasa(1);
+       VER(w.hay("|¿Sigo?") && corazones() == 2);
+     }},
+    {"a quien vive aquí, un corazón le dice por dónde seguir", [] {
+       int mas = 0, clase = 0;
+       for (int s = 1; s <= 4; s++) {
+         Mundo w(160, 120, 200, s * 97);
+         w.di("UNIVERSO \"\"\nHABITANTE").pasa(45);
+         const Habitante& a = w.m->habitante();
+         if (a.clase >= N_CLASES || a.fuera) continue;
+         const int c = a.clase, antes = a.r.clase[c];
+         const float fe = a.confianza;
+         for (int k = 0; k < 2.3f * TPS; k++) w.m->toque(20, 20, true), w.pasa(1.0f / TPS);
+         w.m->toque(20, 20, false);
+         w.pasa(0.1f);
+         mas += a.confianza > fe;
+         clase += a.r.clase[c] > antes || a.r.clase[c] == 80;
+         sinErrores(w);
+       }
+       VER(mas >= 3 && clase == mas, N(mas) + N(clase));
+     }},
+    {"de visita no toca nada: ni materias nuevas, ni leyes, ni el dedo", [] {
+       int vienen = 0, haceres = 0;
+       for (int s = 1; s <= 6; s++) {
+         Mundo w(160, 120, 200, s * 53);
+         w.m->compania = true;
+         w.di("UNIVERSO \"Playa\"\nCIELO #103050 #205070 #306090\nELEMENTO muro solido\nPINTA muro rect 0 80 100 100\nPINTA arena rect 0 60 60 80\nPINTA agua rect 60 70 100 80\nCRIATURA pez en=agua\nNACE pez 5 80 75\nDEDO arena r=3\nCADA 9 PINTA arena circulo 20 10 3");
+         sinErrores(w);
+         const Habitante& a = w.m->habitante();
+         const int muro = w.cuenta("muro"), agua = w.cuenta("agua") + w.cuenta("vapor") + w.cuenta("hielo");
+         int materias = 0, desde = -1;
+         for (int i = 1; i < MAX_ELEM; i++) materias += w.m->nombreElem(i) != nullptr;
+         u32 hizo = 0;
+         for (int k = 0; k < 240; k++) {
+           w.pasa(1).pinta();
+           if (w.m->habitado() && desde < 0) desde = k;
+           if (a.vivo) hizo |= 1u << a.proyecto;
+         }
+         sinErrores(w);
+         VER(desde > 3 && desde < 40, N(desde));
+         vienen += desde > 0;
+         haceres += __builtin_popcount(hizo);
+         VER(a.invitado && a.r.mundos == 0 && a.r.obras == 0);
+         int luego = 0;
+         for (int i = 1; i < MAX_ELEM; i++) luego += w.m->nombreElem(i) != nullptr;
+         VER(luego == materias, N(materias) + N(luego));
+         VER(w.cuenta("muro") == muro);
+         VER(abs(w.cuenta("agua") + w.cuenta("vapor") + w.cuenta("hielo") - agua) < 30, N(agua) + N(w.cuenta("agua")));  // lleva algo en la mano
+         VER(!strcmp(w.m->nombreUniverso(), "Playa"));
+         w.di("QUITA habitante").pasa(60);
+         VER(!w.m->habitado());
+         const int arena = w.cuenta("arena");
+         for (int k = 0; k < TPS / 2; k++) w.m->toque(100, 20, true), w.m->tick();  // el dedo sigue echando arena
+         w.m->toque(100, 20, false);
+         VER(w.cuenta("arena") > arena + 20);
+         w.di("UNIVERSO \"Otro\"\nCIELO #000000").pasa(60);
+         VER(w.m->habitado());
+         w.di("HABITANTE").pasa(30);  // y si se lo dan, es su casa
+         VER(!a.invitado && a.clase < N_CLASES);
+         sinErrores(w);
+       }
+       VER(vienen == 6);
+       VER(haceres >= 24, N(haceres));
+     }},
+    {"hace lo que le dice quien lo dirige", [] {
+       Mundo w(320, 240, 200, 5);
+       w.di("UNIVERSO \"Obra\"\nPINTA arena rect 0 80 100 100\nCRIATURA pajaro en=vacio\nNACE pajaro 3 70 30\nHABITANTE invitado").pasa(3);
+       const Habitante& a = w.m->habitante();
+       w.di("HABITANTE ve 25 40\nHABITANTE mira 90 10\nHABITANTE dice \"Desde aquí.\"").pasa(6);
+       VER(absf(a.x - 80) < 12 && absf(a.y - 96) < 12, N(a.x) + N(a.y));
+       VER(a.mx == 288 && a.my == 24 && a.ojoX > 270, N(a.ojoX));
+       w.di("HABITANTE dice \"Hola, {2+3}.\"");
+       VER(!strcmp(a.voz, "Hola, 5."), a.voz);
+       const int arena = w.cuenta("arena");
+       w.di("HABITANTE coge arena").pasa(9);
+       VER(a.nLleva == 16 && w.cuenta("arena") == arena - 16, N(a.nLleva) + N(arena - w.cuenta("arena")));
+       w.di("HABITANTE ve 80 30").pasa(7);
+       VER(a.nLleva == 16 && absf(a.x - 256) < 14, N(a.x));
+       w.di("HABITANTE suelta").pasa(6);
+       VER(a.nLleva == 0 && w.cuenta("arena") == arena, N(w.cuenta("arena") - arena));
+       w.di("HABITANTE siente rabia");
+       VER(a.rabia > 0.9f);
+       w.di("HABITANTE siente alegria\nHABITANTE posa 30").pasa(8);
+       VER(a.animo > 0.6f && a.rabia < 0.1f && absf(a.y - 184) < 14, N(a.y));
+       w.di("HABITANTE sigue pajaro").pasa(1);
+       VER(a.proyecto == V_SIGUE);
+       w.di("HABITANTE baila").pasa(1);
+       VER(a.proyecto == V_BAILA);
+       w.di("HABITANTE escondete").pasa(6).pinta();
+       VER(a.visibleMeta == 0);
+       w.di("HABITANTE vete").pasa(12);
+       VER(a.fuera);
+       w.di("HABITANTE ve 50 50").pasa(5);
+       VER(!a.fuera && a.visibleMeta == 1);
+       w.pasa(30).pinta();  // y luego sigue a lo suyo
+       VER(a.proyecto != V_GUION);
+       sinErrores(w);
+       w.di("HABITANTE patata\nHABITANTE coge patata\nHABITANTE siente\nHABITANTE sigue arena");
+       VER(w.errores.size() == 4, N(w.errores.size()));
      }},
     {"si la placa no llega, aligera el mundo", [] {
        Mundo w(160, 120, 200, 3);
@@ -1302,7 +1438,7 @@ static int bombardeo(u32 semilla, double segundos, int c, char** v) {
   z.semilla(semilla * 7919 + 17);
   static const char* const PIEZAS[] = {
       "UNIVERSO", "CIELO", "LUZ", "TEMPERATURA", "BORDE", "ESPEJO", "GRAVEDAD", "ELEMENTO", "REACCION", "CRIATURA", "ATRAE", "NACE", "PINTA", "DIBUJA", "EMISOR", "FUERZA", "VIENTO", "FIGURA",
-      "EXPLOTA", "TIEMBLA", "EXCITA", "DESTELLO", "DI", "TITULO", "PREGUNTA", "CALLA", "PAUSA", "DEDO", "QUITA", "CADA", "TRAS", "CUANDO", "SI", "REPITE", "HAZ", "PIEZAS", "APRENDE puente", "largo=2,10,4", "{fallos}", "cerrado>0", "HABITANTE", "HABITANTE nuevo", "TRAZA", "TRAZA vacio", "TRAZA agua,arena", "AUTOMATA", "B3/S23", "rnd(1,255)", "INVENTA", "INVENTA arte", "INVENTA gesto", "INVENTA final", "INVENTA mundo", "semilla=9", "flujo", "espiral", "laberinto", "escritura", "mosaico", "helecho", "n=9000", "sim=12d", "ritmo=900", "grosor=30", "por=ruido", "variante=99", "IDEA vete", "IDEA ven", "IDEA escondete", "IDEA muda", "IDEA arte", "IDEA volcan", "IDEA castillo marmol alto", "IDEA mundo", "IDEA derriba", "animo<50", "toque", "agua", "lava", "fuego",
+      "EXPLOTA", "TIEMBLA", "EXCITA", "DESTELLO", "DI", "TITULO", "PREGUNTA", "CALLA", "PAUSA", "DEDO", "QUITA", "CADA", "TRAS", "CUANDO", "SI", "REPITE", "HAZ", "PIEZAS", "APRENDE puente", "largo=2,10,4", "{fallos}", "cerrado>0", "HABITANTE", "HABITANTE nuevo", "HABITANTE invitado", "HABITANTE ve 20 80", "HABITANTE coge agua", "HABITANTE suelta", "HABITANTE sigue pez", "HABITANTE dice \"hola\"", "HABITANTE posa rnd(100)", "HABITANTE siente miedo", "HABITANTE talla 9", "HABITANTE vete", "HABITANTE duerme", "HABITANTE baila", "TRAZA", "TRAZA vacio", "TRAZA agua,arena", "AUTOMATA", "B3/S23", "rnd(1,255)", "INVENTA", "INVENTA arte", "INVENTA gesto", "INVENTA final", "INVENTA mundo", "semilla=9", "flujo", "espiral", "laberinto", "escritura", "mosaico", "helecho", "n=9000", "sim=12d", "ritmo=900", "grosor=30", "por=ruido", "variante=99", "IDEA vete", "IDEA ven", "IDEA escondete", "IDEA muda", "IDEA arte", "IDEA volcan", "IDEA castillo marmol alto", "IDEA mundo", "IDEA derriba", "animo<50", "toque", "agua", "lava", "fuego",
       "arena", "madera", "neurona", "nuevo", "vacio", "pez", "pajaro", "oveja", "bicho", "tiburon", "solido", "polvo", "liquido", "gas", "todo", "rect", "circulo", "anillo", "poligono", "terreno",
       "techo", "manchas", "puntos", "texto", "formula", "brotes", "arbol", "\"HOLA\"", "\"¿qué? {agua} {reloj}\"", "\"sin(x*9+t)\"", "\"r-0.5\"", "\"..#|###\"", "\"", "50", "-20", "1e9", "99999999",
       "0", "0.5", "x=50", "y=1/0", "r=30", "c=#ff00aa,#123", "c=azul", "vida=2>humo", "vida=0.01>agua", "luz=9", "pulso=8", "d=0", "d=100", "cae=8", "fluye=12", "calor=10>vapor", "frio=50>hielo",

@@ -19,6 +19,9 @@ void abreAjustes() {
 }
 void guardaAjustes() { cajon.putBytes("ajustes", &ajustes, sizeof ajustes); }
 
+bool traeCompania() { return cajon.getBool("compania", true); }
+void guardaCompania(bool si) { cajon.putBool("compania", si); }
+
 using namespace demiurgo;
 static int leeRecuerdos(Recuerdos& r) {  // cuántos bytes; menos que ahora si los guardó una versión anterior
   const size_t n = cajon.getBytesLength("alguien");

@@ -66,6 +66,7 @@ void Motor::pintar(int y0, int filas, u16* d, bool inv) {
   }
   if (hab.vivo) pintaVoz(y0, filas, d, inv);
   pintaTextos(y0, filas, d, inv);
+  pintaCorazon(y0, filas, d, inv);
   if (chispa > 0.02f) pintaChispa(y0, filas, d, inv);
 }
 

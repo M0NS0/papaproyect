@@ -84,6 +84,7 @@ void Motor::toque(int x, int y, bool pulsado) {
     if (!dedoAbajo) {
       dedoPX = x;
       dedoPY = y;
+      quietoT = 0;
       toqueX = x * 100.0f / w;
       toqueY = y * 100.0f / h;
       // ¿Está contestando a una pregunta?
@@ -164,6 +165,7 @@ void Motor::tick() {
     pasoReglas();
   }
 
+  pasoCorazon();
   pasoDedo();
   pasoEmisores();
   pasoAutomata();
@@ -827,7 +829,7 @@ void Motor::latido() {
     if (part[i].esp < MAX_ESP) n[part[i].esp]++, vivos++;
   for (int k = 0; k < MAX_ESP; k++) sig.pct[MAX_ELEM + k] = (float)n[k];
   sig.vivos = vivos;
-  sig.quieto = sig.cambio < 0.25f && vivos == 0 && !nPieza && !hab.vivo ? sig.quieto + 1 : 0;
+  sig.quieto = sig.cambio < 0.25f && vivos == 0 && !nPieza && !enSuCasa() ? sig.quieto + 1 : 0;
 }
 
 void Motor::colorElem(int i, u8* rgb) const {

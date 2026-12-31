@@ -23,7 +23,7 @@ class Emisora {
 // El canal es cualquier cosa con escribe(texto) y suelta(). Lo que llegue por él se le da a oye(),
 // y si se corta, cierra(). El reloj se puede cambiar: el de una pestaña escondida se duerme.
 export class Placa extends Emisora {
-  id = null; w = 0; h = 0; redonda = false; tactil = false; brillo = 100;
+  id = null; version = 0; w = 0; h = 0; redonda = false; tactil = false; brillo = 100;
   nombre = ''; signos = null; alguien = null; viva = true;
   #cola = []; #enVuelo = 0; #eco = 0; #esperando = 0;
   #resto = ''; #leyes = []; #foto = null; #oido = Date.now(); #saludo = 0; #pulsos = 0; #para;
@@ -96,6 +96,7 @@ export class Placa extends Emisora {
         const d = Object.fromEntries(dato.split(' ').map(p => p.split('=')));
         if (!/^[\w-]{1,24}$/.test(d.id || '') || !(d.w >= 16 && d.w <= 1024 && d.h >= 16 && d.h <= 1024)) return;
         this.id = d.id;
+        this.version = +d.v || 1;  // desde la 2 da corazones y se deja dirigir a quien vive dentro
         this.w = +d.w;
         this.h = +d.h;
         this.redonda = d.redonda === '1';
@@ -133,6 +134,11 @@ export class Placa extends Emisora {
       case 'T': {
         const [x, y] = dato.split(' ').map(Number);
         if (x >= 0 && y >= 0) this.emit('toque', x, y);
+        break;
+      }
+      case 'G': {  // el dedo quieto: esto me gusta
+        const m = /^(\d+) (\d+) ?(.*)$/.exec(dato);
+        if (m) this.emit('gusta', +m[1], +m[2], m[3]);
         break;
       }
       case 'C': this.emit('carga', dato); break;

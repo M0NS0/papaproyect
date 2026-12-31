@@ -1268,10 +1268,23 @@ struct Interprete {
   }
 
   // HABITANTE [nuevo] [nombre="Lumi"]. Sin nada, el de siempre, que se acuerda.
+  // HABITANTE invitado: el mismo, pero sin tocar lo que hay. HABITANTE ve 30 40, dice "...", mira...: dirigido.
   void habitante() {
     char b[40];
     Trozo *q = suelto(), *z = q;
-    if (z && cual(z->s, z->n, "nuevo/otro") < 0) return aviso("HABITANTE, o HABITANTE nuevo para que venga otro");
+    if (z) {
+      const int k = cual(z->s, z->n, "nuevo/otro,invitado/visita,ve/va/vuela,mira,dice/di/habla,siente,coge/agarra,suelta/deja,sigue,posa/sienta/sientate,baila,"
+                                     "duerme,escondete/esconde/escondite,vete,ven/vuelve,muda/cuerpo,llama,talla/crece,despierta");
+      if (k < 0) return aviso("HABITANTE no sabe hacer eso", z->s, z->n);
+      if (k == 1) {
+        m.habita(true);
+        return;
+      }
+      if (k > 1) {
+        if (!m.hab.vivo) m.habita(true);
+        return dirige(k);
+      }
+    }
     if (z) m.hab.r.version = 0;
     q = clave("nombre");
     m.habita();
@@ -1283,6 +1296,55 @@ struct Interprete {
       if (!n) return aviso("nombre de una a siete letras sin acentos");
       m.hab.r.nombre[n] = 0;
       if (m.hab.r.nombre[0] >= 'a') m.hab.r.nombre[0] = (char)(m.hab.r.nombre[0] - 32);
+    }
+  }
+  void dirige(int k) {
+    Habitante& a = m.hab;
+    switch (k) {
+      case 2: case 9: {
+        const float x = X(num("x", 50)), y = Y(num("y", 40));
+        return m.guion(k == 2 ? V_GUION : V_POSA, entre(x, 6.0f, m.w - 6.0f), entre(y, 6.0f, m.h - 6.0f), 0);
+      }
+      case 3: {
+        const float x = X(num("x", 50)), y = Y(num("y", 50));
+        if (a.proyecto != V_COGE) m.guion(V_GUION, a.tx, a.ty, 0);
+        a.mx = x, a.my = y;
+        return;
+      }
+      case 4: {
+        const int l = texto(a.voz, sizeof a.voz);
+        a.voz[l] = 0;
+        a.vozT = l ? 1.8f + l * 0.07f : 0;
+        if (a.fuera) m.regresa(), a.vozT += 1;
+        return;
+      }
+      case 5: {
+        Trozo* q = suelto();
+        const int e = q ? cual(q->s, q->n, "alegria/alegre/contento,tristeza/triste,rabia/enfado,miedo/susto,ternura/amor/carino,sorpresa/asombro,sueno/cansancio,calma/tranquilo") : -1;
+        if (e < 0) return aviso("siente alegria, tristeza, rabia, miedo, ternura, sorpresa, sueno o calma");
+        return m.sienta(e);
+      }
+      case 6: {
+        Trozo* q = suelto();
+        const int id = q ? m.buscaElem(q->s, q->n) : -1;
+        if (id <= 0) return aviso("que coge?", q ? q->s : nullptr, q ? q->n : 0);
+        return m.guion(V_COGE, 0, 0, id);
+      }
+      case 7: return m.guion(V_COGE + 100, 0, 0, 0);
+      case 8: {
+        Trozo* q = suelto();
+        const int id = q ? m.buscaEsp(q->s, q->n) : -1;
+        if (id < 0) return aviso("a quien sigue?", q ? q->s : nullptr, q ? q->n : 0);
+        return m.guion(V_SIGUE, 0, 0, id);
+      }
+      case 10: return m.guion(V_BAILA, 0, 0, 0);
+      case 14: a.vuelve = menor(a.vuelve, 0.5f); return;
+      case 17: a.zoomMeta = entre(num(nullptr, 1), 0.3f, 6.0f), a.guion = 14; return;
+      case 18: a.despierta = true; return;
+      default: {
+        static const u8 QUE[] = {P_DUERME, P_ESCONDE, P_VETE, 0, P_MUDA, P_LLAMA};
+        if (!a.fuera) a.saluda = 0, m.empieza(QUE[k - 11]);
+      }
     }
   }
   // IDEA castillo marmol alto — una sugerencia: hará lo que quiera
@@ -1391,7 +1453,10 @@ struct Interprete {
     a.cada = (u8)entre(numClave("cada", linea ? 2 : 6), 1.0f, 200.0f);
     a.resta = entre(numClave("dura", 0), 0.0f, 3600.0f);
     a.y = 0, a.reloj = 0;
-    if (a.que == a.en || a.que == a.deja) return aviso("en= y deja= tienen que ser otra materia");
+    if (a.que == a.en || a.que == a.deja) {
+      if (!m.deGesto) aviso("en= y deja= tienen que ser otra materia");
+      return;  // si se lo ha inventado el chip, esta vez no ha salido
+    }
     if (!fallo) a.vivo = true;
   }
 
@@ -1437,7 +1502,11 @@ struct Interprete {
           break;
         case 7: m.nEstrellas = 0; break;
         case 8: m.quitaPiezas(); break;
-        case 9: m.recuerdos(), m.hab.vivo = false, m.dedoModo = D_MUEVE; break;
+        case 9:
+          m.recuerdos();
+          if (m.enSuCasa()) m.dedoModo = D_MUEVE;
+          m.hab.vivo = false, m.sinCompania = true;
+          break;
         case 10: m.automata.vivo = false; break;
         case 11: m.pluma.viva = false; break;
         default: {
@@ -2059,7 +2128,8 @@ void Motor::borraTodo(bool conAlguien) {
     for (int c = 0; c < 3; c++) cieloMeta[k][c] = NOCHE[k][c];
   quitaFuerza();
   quitaPiezas();
-  if (!conAlguien) recuerdos(), hab.vivo = false;
+  if (!conAlguien) recuerdos(), hab.vivo = hab.invitado = sinCompania = false;
+  quietoT = corazonT = 0;
   pluma.viva = automata.vivo = inventor.vivo = false;
   temblor = 0;
   sacudeX = 0;

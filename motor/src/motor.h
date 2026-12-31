@@ -186,10 +186,12 @@ constexpr int N_MOTA = 26;       // puñados de materia en el aire
 constexpr u8 VENTANA = 0xFE;
 enum Proyecto : u8 {
   P_LEVANTA, P_PLANTA, P_LLUEVE, P_VIDA, P_DERRIBA, P_JUEGA, P_DUERME, P_LLAMA, P_MIRA, P_REPARA, P_MUNDO, P_RECOGE,
-  P_GESTO, P_LEY, P_DIBUJA, P_VETE, P_ESCONDE, P_MUDA, N_PROYECTO, P_NADA
+  P_GESTO, P_LEY, P_DIBUJA, P_VETE, P_ESCONDE, P_MUDA, N_PROYECTO, P_NADA,
+  V_CURIOSEA, V_COGE, V_SIGUE, V_POSA, V_BAILA, V_GUION, N_VISITA  // lo que hace de visita (visita.cpp), y cuando lo dirigen
 };
 constexpr int N_VIEJOS = P_GESTO;  // los que ya había cuando se guardaban recuerdos de la versión 1
 enum Clase : u8 { CASA, ESCENA, ARTE, ALQUIMIA, SUENO, N_CLASES };  // de mundos
+constexpr float CORAZON_ASOMA = 0.9f, CORAZON_LLENO = 2.1f;  // segundos con el dedo quieto
 constexpr int MAX_GESTO = 80, MAX_VISTO = 24, MAX_TRAZO = 40, N_FORMA = 6;
 enum Caracter : u8 { OSADIA, SOCIABLE, GENIO, ORDEN, N_CARACTER };
 struct Idea { u8 cuerpo, techo, huecos, ancho, alto, m1, m2, m3, azar; };  // en casillas de `lado` átomos
@@ -232,6 +234,7 @@ struct Habitante {
   Recuerdos r;
   bool vivo, tocaba, despierta, mar, conDia;
   bool fuera;                                                  // no está
+  bool invitado;                                               // el mundo no es suyo: lo mira y juega, pero no manda en él
   u16 suelo;                                                   // de qué es aquí la tierra firme; 0: no hay
   u8 clase, salida, llamado, nTrazo, iDicha;
   i16 antojo, antojoGesto, gesto;                              // el mundo y el gesto que se le han metido en la cabeza; el último
@@ -255,6 +258,12 @@ struct Habitante {
   Mota mota[N_MOTA];
   u8 cielo[3][3];
   char voz[72];
+  char cosa[14];                                               // de lo que está hablando ($X)
+  u8 lleva, nLleva;                                            // de visita: un puñado de algo, y cuántos granos
+  i16 frotaX, frotaY;
+  i16 tras;                                                    // la criatura a la que sigue
+  Gusto juego[N_VISITA - P_NADA];                              // cómo has recibido cada cosa que hace de visita
+  float guion, frota;                                          // segundos que le quedan de hacer lo que le dicen; lo que se ha alejado el dedo
   u16 dichas[12];                                              // las últimas frases, para no repetirse
   float vozT, grito, agobio;                                   // agobio: segundos que lleva la placa sin llegar
 };
@@ -304,10 +313,10 @@ struct Regla {
   u16 ini, largo;  // cuerpo dentro de textoReglas
 };
 
-enum TipoEvento : u8 { E_NADA, E_ERROR, E_RESPUESTA, E_TOQUE, E_UNIVERSO, E_NARRA };
+enum TipoEvento : u8 { E_NADA, E_ERROR, E_RESPUESTA, E_TOQUE, E_UNIVERSO, E_NARRA, E_GUSTA };
 struct Evento {
   TipoEvento tipo;
-  char texto[160];  // E_RESPUESTA: "opción|pregunta". E_TOQUE: "x y" en %
+  char texto[160];  // E_RESPUESTA: "opción|pregunta". E_TOQUE: "x y" en %. E_GUSTA: "x y lo que hay ahí"
 };
 
 struct Signos {        // constantes vitales: lo que "siente" la IA
@@ -362,6 +371,8 @@ class Motor {
   bool redonda = false;                // pantalla circular: aparta los textos de las esquinas
   float holgura = 1;                   // pasos que da la placa de los que debería: con menos de 1, va a cámara lenta
   float sala = 100;                    // luz de la habitación, 0..100, si la placa tiene sensor
+  bool compania = false;               // que quien vive aquí se pase por todos los universos, también por los que ya tienen lo suyo
+  void nogusta();                      // lo han quitado antes de tiempo
 
   // --- pantalla: rellena `filas` filas desde y0 en RGB565 (invertir = bytes cambiados, para SPI).
   // Puede llamarse desde otro núcleo mientras tick() trabaja: el pintor solo lee, y lo que
@@ -397,6 +408,7 @@ class Motor {
   const Aprendiz& aprendiz() const { return apr; }
   const Pieza& unaPieza(int i) const { return pieza[i]; }
   bool habitado() const { return hab.vivo; }
+  float corazon() const { return corazonT; }
   const Habitante& habitante() const { return hab; }
   const Inventor& invento() const { return inventor; }
   const Recuerdos& recuerdos();             // lo que hay que guardar para que mañana sea el mismo
@@ -456,7 +468,7 @@ class Motor {
   char textoReglas[TAM_REGLAS];
   int usadoReglas = 0;
   char universo[40];
-  bool vivoUniverso = false;
+  bool vivoUniverso = false, sinCompania = false;  // sinCompania: aquí no quiere a nadie
 
   // ---- ambiente
   ModoGravedad modoG = G_UNIFORME;
@@ -493,6 +505,12 @@ class Motor {
   u8 dedoQue = 0;
   float dedoR = 6;
   u32 dedoTick = 0;
+  // Dejar el dedo quieto encima de algo es decir «esto me gusta»: sale un corazón, y mientras se
+  // llena el dedo no hace otra cosa.
+  float quietoT = 0, corazonT = 0;          // lo que lleva quieto; lo que le queda al corazón ya dado
+  i16 quietoX = 0, quietoY = 0, corazonX = 0, corazonY = 0;
+  bool corazonDado = false;                 // uno por cada vez que se apoya
+  bool quieta() const { return quietoT > CORAZON_ASOMA; }
 
   // ---- cola de texto que llega en streaming
   static constexpr int TAM_COLA = 2048;
@@ -658,8 +676,21 @@ class Motor {
   int gestoDe(const char* solo, u32 semilla_);  // uno que ahora pueda hacerse; `solo`: entre cuáles
   void paleta(const char* tipo, int n);
 
+  // visita.cpp
+  void pasoCorazon();
+  void pintaCorazon(int y0, int filas, u16* d, bool inv);
+  bool enSuCasa() const { return hab.vivo && !hab.invitado; }
+  void vieneDeVisita();
+  int escogeVisita();
+  void empiezaVisita(int p);
+  void pasoVisita();
+  void sueltaLoQueLleva();
+  int posadero(int x) const;                    // a qué altura se puede sentar ahí
+  void guion(int que, float x, float y, int id);  // lo que le manda hacer quien lo dirige
+  void sienta(int que);
+
   // habitante.cpp
-  void habita();
+  void habita(bool invitado = false);
   void naceHabitante();
   void creceHabitante();
   void pasoHabitante();

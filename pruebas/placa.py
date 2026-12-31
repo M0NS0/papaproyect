@@ -272,7 +272,7 @@ def otro_panel(p):
 
 
 def conversa(p):
-    m = p.hasta(r"^H id=(\S+) w=(\d+) h=(\d+) v=1", 20)
+    m = p.hasta(r"^H id=(\S+) w=(\d+) h=(\d+) v=2", 20)
     bien(f"arranca y se presenta: {m.group(2)}x{m.group(3)}")
     p.hasta(r"^C (\S+)", 25)
     bien("tras la entradilla elige un universo ella sola")

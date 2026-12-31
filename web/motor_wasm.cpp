@@ -82,6 +82,7 @@ API(toque) void toque(int x, int y, int p) { m->toque(x, y, p != 0); }
 API(preguntando) int preguntando() { return m->preguntando(); }
 API(inclina) void inclina(float gx, float gy) { m->inclina(gx, gy); }
 API(piensa) void piensa(int si) { m->piensa(si != 0); }
+API(compania) void compania(int si) { m->compania = si != 0; }
 API(redonda) void redonda(int si) { m->redonda = si != 0; }
 // Un vistazo del instinto (una vez por segundo). Devuelve 1 si toca pasar a otro universo.
 API(improvisa) int improvisa(float paciencia) {

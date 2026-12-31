@@ -60,7 +60,7 @@ static void callaPsram() {
 
 // ---------------------------------------------------------------- lo que cuenta la placa
 static void saluda() {
-  dice("H id=%s w=%d h=%d v=1 redonda=%d tactil=%d brillo=%d", nombrePlaca, universo.ancho(), universo.alto(), universo.redonda, hayTactil, ajustes.brillo);
+  dice("H id=%s w=%d h=%d v=2 redonda=%d tactil=%d brillo=%d", nombrePlaca, universo.ancho(), universo.alto(), universo.redonda, hayTactil, ajustes.brillo);
   if (universo.nombreUniverso()[0]) dice("U %s", universo.nombreUniverso());
 }
 static void cuentaSignos() {
@@ -103,6 +103,7 @@ static const char* const AYUDA[] = {
     "!guarda nombre       guarda lo que escribas hasta !fin",
     "!wifi \"red\" \"clave\"  conecta con tu WiFi             !portal         configúrala desde el móvil",
     "!cerebro ip[:puerto] dónde está la IA (sin nada: que la busque sola)",
+    "!compania 0/1        que quien vive aquí se pase por todos los universos",
     "!estado   !brillo 0-100   !hora 17:05:00   !reinicia",
     "¿Se ve raro?  !carta (de ajuste)   !colores   !gira   !calibra (el dedo)   !panel (en blanco o en negro)",
 };
@@ -162,6 +163,10 @@ static void ordena(const char* s, bool porSerie) {
     ajustes.brillo = constrain(numero(100), 1, 100);
     ponBrillo(ajustes.brillo);
     guardaAjustes();
+  } else if (es("compania")) {
+    universo.compania = numero(1);
+    guardaCompania(universo.compania);
+    dice("I %s", universo.compania ? "se pasará por todos los universos" : "solo estará en su casa");
   } else if (es("carta")) ponCarta(numero(60));
   else if (es("colores")) cambiaColores(numero(-1)), cuentaPlaca();
   else if (es("gira")) giraPantalla(numero(-1)), cuentaPlaca();
@@ -268,7 +273,7 @@ static void atiendeBoton() {
     return;
   }
   if (desde && !hecho && lleva > 30) {
-    if (!enCarta()) cargaOtro();
+    if (!enCarta()) universo.nogusta(), cargaOtro();
     else {
       ponCarta(30);
       if (lleva > 900) giraPantalla(-1);
@@ -313,6 +318,7 @@ static void cuentaEventos() {
       case E_ERROR: dice("E %s", e.texto); break;
       case E_RESPUESTA: dice("R %s", e.texto); break;
       case E_TOQUE: dice("T %s", e.texto); break;
+      case E_GUSTA: dice("G %s", e.texto); break;
       case E_UNIVERSO: dice("U %s", e.texto); break;
       default: break;
     }
@@ -334,6 +340,7 @@ void setup() {
   randomSeed(esp_random());
   abreMemoria();
   traeRecuerdos();
+  universo.compania = traeCompania();
   abreEnlace();
   cuentaPlaca();
   saluda();

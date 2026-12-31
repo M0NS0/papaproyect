@@ -360,6 +360,10 @@ function atiende() {
       else { hechos.push(`A «${pregunta}» ha respondido «${opcion}».`); if (ia) pide(''); }
     }
     else if (k === 4) nombre = t, lectura();
+    else if (k === 6) {  // un corazón: el dedo quieto sobre algo
+      const [x, y, ...que] = t.split(' ');
+      if (!placa) hechos.push(`Ha dejado el dedo quieto en ${x} ${y}, sobre «${que.join(' ')}»: un corazón. Le gusta.`);
+    }
     else if (k === 5) { $('narra').textContent = t; if ($('voz').checked) voz?.speak(t).catch(() => {}); }
   }
 }
@@ -449,6 +453,7 @@ async function ponTalla(t) {
   for (const x of ['modulo', 'halo']) $(x).classList.toggle('redonda', t.endsWith('r'));
   try { m.recuerdos = mundo?.recuerdos || JSON.parse(localStorage.getItem('demiurgo.alguien')); } catch {}
   mundo = m;
+  mundo.e.compania(placa ? 0 : 1);  // en la gemela no: el de verdad está en la placa
   encaja();
 }
 $('talla').addEventListener('change', async () => {

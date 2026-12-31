@@ -46,7 +46,7 @@ enum Motivo : u8 {
   D_BUENAS, D_LLUVIA, D_PLANTA, D_VIDA, D_JUEGO, D_MUNDO, D_NUEVO, D_ARREGLO, D_ORO, D_GUSTA, D_FUEGO, D_HUECO,
   D_GESTO, D_LEY, D_DIBUJO, D_LETRAS, D_TUYO, D_TRAZO, D_INTERESA, D_SOSO, D_ME_VOY, D_REGRESO, D_LLAMADO, D_DESTROZO,
   D_ESCONDE, D_FRIO, D_TEMPLADO, D_CALIENTE, D_PILLADO, D_GANO, D_MUDA, D_MUDADO, D_SONANDO, D_SONE, D_APAGAS, D_ENCIENDES, D_PESA, D_DIA, D_TARDE, D_PIENSA,
-  D_E_COLOR, D_E_NOCHE, D_E_CLASE, D_E_ESPEJO, D_E_MANIA, D_E_LETRAS, D_E_FIN, N_MOTIVO
+  D_E_COLOR, D_E_NOCHE, D_E_CLASE, D_E_ESPEJO, D_E_MANIA, D_E_LETRAS, D_E_FIN, D_VISITA, N_MOTIVO
 };
 // Una por línea, con huecos: es la misma gramática con la que inventa los mundos.
 static const char* const FRASES[N_MOTIVO] = {
@@ -131,6 +131,8 @@ static const char* const FRASES[N_MOTIVO] = {
     "No puedo parar de hacer esto.\nTengo una manía nueva.",
     "Tengo cosas que decir.\nVoy a escribirlo todo.",
     "Se me ha pasado.\nYa no me hace falta.\nEso era antes.",
+    // de visita en un mundo que no es suyo
+    "¿Se puede?\n¿Dónde estoy?\nVengo de visita.\nAquí [no había estado|hay algo distinto].\nHuy, qué sitio.\nPaso a mirar.\n¿Y esto?\nHay $P por todas partes.",
 };
 
 void Motor::habla(int motivo, float dura) {
@@ -183,7 +185,7 @@ void Motor::cambiaCuerpo() {
   }
 }
 
-void Motor::habita() {
+void Motor::habita(bool invitado) {
   Habitante& a = hab;
   const Recuerdos r = a.r;
   const float zumo = a.oro;
@@ -196,6 +198,7 @@ void Motor::habita() {
   a.x = a.tx = w * 0.5f, a.y = -20, a.ty = h * 0.35f;
   a.mx = w * 0.5f, a.my = h * 0.5f;
   a.zoom = a.zoomMeta = 1;
+  a.invitado = invitado;
   a.confianza = a.r.confianza / 255.0f;
   for (int k = 0; k < N_RASGO; k++) a.propio[k] = a.r.propio[k] / 42.0f, a.tuyo[k] = a.r.tuyo[k] / 42.0f;
   for (int k = 0; k < N_PROYECTO; k++) a.gusto[k] = (k < N_VIEJOS ? a.r.gusto[k] : a.r.gustoNuevo[k - N_VIEJOS]) / 42.0f;
@@ -219,9 +222,9 @@ void Motor::habita() {
   // Si ya hay algo hecho, esta es su casa. Si no hay nada, empezará por imaginarse dónde está.
   int lleno = 0;
   for (int k = 0; k < 400; k++) lleno += g[idx(azar.hasta(w), azar.hasta(h))] > 15;
-  a.clase = (u8)(lleno > 12 ? CASA : N_CLASES);
-  a.conDia = lleno > 12;
-  dedoModo = D_NADA;
+  a.clase = (u8)(lleno > 12 && !invitado ? CASA : N_CLASES);
+  a.conDia = lleno > 12 && !invitado;
+  if (!invitado) dedoModo = D_NADA;
   a.saluda = nuevo ? 1 : 2;
   a.vivo = true;  // lo último: el otro núcleo está pintando
 }
@@ -259,7 +262,8 @@ bool Motor::recuerda(const void* r, int n) {
 static const char* const COSAS[] = {"alto", "ancho", "luz", "torre", "piramide", "montana", "castillo", "arco", "cupula", "terraza", "tejado", "almenas",
                                     "boveda", "aguja", "faro", "piedra", "ladrillo", "madera", "marmol", "metal", "musgo", "suya", "oro"};
 static const char* const HACE[] = {"levanta", "planta", "llueve", "vida", "derriba", "juega", "duerme", "llama", "mira", "repara", "mundo", "recoge",
-                                   "gesto", "ley", "dibuja", "se va", "se esconde", "cambia de cuerpo", "", "nada"};
+                                   "gesto", "ley", "dibuja", "se va", "se esconde", "cambia de cuerpo", "", "nada",
+                                   "curiosea", "coge algo", "sigue a alguien", "se sienta", "baila", "lo que le dicen"};
 static const char* const CLASE[] = {"casa", "escena", "arte", "alquimia", "sueno", "nada"}, *const ETAPA[] = {"", "color", "noche", "clase", "espejo", "mania", "letras"};
 int Motor::cuentaHabitante(char* b, int tam) const {
   const Habitante& a = hab;
@@ -280,7 +284,8 @@ int Motor::cuentaHabitante(char* b, int tam) const {
   cifra(" soledad=", (int)(a.solo * 100)), cifra(" cansancio=", (int)(a.cansa * 100));
   pega(" esta="), pega(a.fuera ? "no" : a.visibleMeta < 0.5f ? "escondido" : "si");
   pega(" hace="), pega(HACE[a.proyecto]);
-  pega(" clase="), pega(CLASE[menor((int)a.clase, (int)N_CLASES)]);
+  if (a.invitado) pega(" de=visita");
+  else pega(" clase="), pega(CLASE[menor((int)a.clase, (int)N_CLASES)]);
   if (inventor.mundo >= 0) {
     pega(" mundo=");
     for (const char* s = nombreMundo(inventor.mundo); *s && *s != '/' && n < tam - 1; s++) b[n++] = *s;
@@ -334,6 +339,7 @@ void Motor::hazlo(const char* f, int na, int nb_, int nc, const char* s) {
 // si no basta, las que menos sitio ocupan. Lo que otras leyes esperaban de ellas vuelve a quedar en
 // espera, por si regresan.
 void Motor::haceSitio(int cuantos, bool bichos) {
+  if (hab.invitado) return;  // aquí no se tira nada
   int libres = 0;
   for (int k = 1; k < MAX_ELEM; k++) libres += !elem[k].usado;
   if (libres < cuantos) {
@@ -698,7 +704,7 @@ void Motor::dedoHabitante() {
   const bool esta = !a.fuera && a.visibleMeta > 0.5f;
   const float dx = dedoX - a.x, dy = dedoY - a.y, lejos = raiz(dx * dx + dy * dy), d = esta ? lejos : 999.0f, R = 9 * a.zoom;
   if (dedoAbajo && !a.tocaba) {  // acaba de tocar
-    a.pulsos += esta;
+    a.pulsos += esta && (!a.invitado || lejos < w * 0.16f);
     if (a.fuera) {  // ¿vuelve porque lo llaman, o solo asoma los ojos a ver quién es?
       if (azar.hasta(100) < 14 + 40 * a.confianza + 12 * a.llamado) a.vuelve = menor(a.vuelve, 0.8f), a.llamado = 9;
       else if (a.llamado++, a.asoma <= 0) a.asoma = 1.6f, a.x = entre(dedoX + azar.rango(-90, 90), 14.0f, w - 14.0f), a.y = entre(dedoY + azar.rango(-60, 60), 12.0f, h - 12.0f);
@@ -708,6 +714,8 @@ void Motor::dedoHabitante() {
       else a.vozT = 0, habla(lejos < w * 0.2f ? D_CALIENTE : lejos < w * 0.42f ? D_TEMPLADO : D_FRIO, 1.2f);
     }
     a.tocaT = 0;
+    a.frota = 0;
+    a.frotaX = (i16)dedoX, a.frotaY = (i16)dedoY;
     a.roto = 0;
     a.dado = 0;
     a.toco = -1;
@@ -728,9 +736,11 @@ void Motor::dedoHabitante() {
       if (c.viva && dedoX > c.x - 14 && dedoX < c.x + c.idea.ancho * a.lado + 14 && dedoY > c.base - al - 34 && dedoY < c.base + 8) a.toco = (i8)k;
     }
   }
-  if (dedoAbajo || a.tocaba) apuntaTrazo();
+  if (!a.invitado && (dedoAbajo || a.tocaba)) apuntaTrazo();
   if (dedoAbajo) {
     a.tocaT += DT;
+    a.frota = mayor((float)a.frota, absf((float)(dedoX - a.frotaX)) + absf((float)(dedoY - a.frotaY)));
+    if (a.roto) quietoT = 0;  // está rompiendo, no acariciando
     a.mx = (float)dedoX, a.my = (float)dedoY;
     const u8 c = g[idx(entre(dedoX, 0, w - 1), entre(dedoY, 0, h - 1))] >> 4;
     if (d < R + 6 && !a.roto && !a.dado) {  // lo estás tocando a él
@@ -741,10 +751,10 @@ void Motor::dedoHabitante() {
         a.confianza = menor(1.0f, a.confianza + 0.03f * DT);
         if (a.tocaT > 0.7f && a.tocaT - DT <= 0.7f) habla(D_CARICIA, 1.8f), a.r.caricias++;
       }
-    } else if (a.proyecto == P_ESCONDE) {  // jugando no se rompe nada
-    } else if ((c && elem[c].tipo == SOLIDO) || a.roto) {  // desmorona lo que está en pie
+    } else if (a.invitado || quieta() || a.proyecto == P_ESCONDE) {  // de visita, con el dedo quieto o jugando no se rompe nada
+    } else if ((c && elem[c].tipo == SOLIDO) || a.roto) {  // frotando se desmorona lo que está en pie
       const int q = 5;
-      for (int k = 0; k < 14; k++) {
+      for (int k = 0; k < 14 && a.frota > menor(w, h) * 0.03f; k++) {
         const int x = dedoX + azar.hasta(2 * q + 1) - q, y = dedoY + azar.hasta(2 * q + 1) - q;
         if (!dentro(x, y)) continue;
         u8& z = g[idx(x, y)];
@@ -845,7 +855,11 @@ void Motor::premia(float r) {  // lo que estaba haciendo, ¿ha traído algo buen
   Habitante& a = hab;
   if (a.fuera) return;
   const int p = a.proyecto != P_NADA ? a.proyecto : a.ultimo;
-  if (p != P_NADA) a.gusto[p] = entre(a.gusto[p] + 0.3f * (r - a.gusto[p]), p == P_LEVANTA ? -0.4f : -1.0f, 1.0f);
+  if (p > P_NADA) {
+    Gusto& q = a.juego[p - P_NADA];
+    q = entre(q + 0.3f * (r - q), -1.0f, 1.0f);
+  }
+  if (p < N_PROYECTO) a.gusto[p] = entre(a.gusto[p] + 0.3f * (r - a.gusto[p]), p == P_LEVANTA ? -0.4f : -1.0f, 1.0f);
   if (a.gesto >= 0 && p >= P_GESTO && p <= P_DIBUJA) a.r.mana[a.gesto] = (i8)entre(a.r.mana[a.gesto] + r * 25, -100.0f, 100.0f);
   if (a.clase < N_CLASES) a.r.clase[a.clase] = (i8)entre(a.r.clase[a.clase] + r * 7, -80.0f, 80.0f);
   if (r > 0 && a.dura < 800) a.dura += 9;  // si te gusta, le durará más
@@ -949,7 +963,7 @@ void Motor::sigueLaObra() {
 // ---------------------------------------------------------------- gestos
 bool Motor::muestraGesto(int k) {
   Habitante& a = hab;
-  if (k < 0) return false;
+  if (k < 0 || a.invitado) return false;
   for (int i = 0; i < MAX_REGLA; i++)  // lo que dejó puesto el anterior se acaba aquí
     if (regla[i].gesto && regla[i].tipo != R_TRAS) quitaRegla(i);
   if (!haceGesto(k, azar.sig())) return false;
@@ -1012,12 +1026,13 @@ void Motor::pasoAusente() {
   a.reloj += DT;
   a.solo = mayor(0.0f, a.solo - DT / 120), a.aburre = mayor(0.0f, a.aburre - DT / 90), a.cansa = mayor(0.0f, a.cansa - DT / 400);
   const bool quieto_ = !inventor.vivo && !pluma.viva && !obraViva;
-  if (a.fase == 1) {  // se está acabando solo
+  if (a.fase == 1 && !a.invitado) {  // se está acabando solo
     if (quieto_ && a.reloj > (sig.pct[0] > 96 ? 4 : 9)) nuevoMundo(eligeMundo(), azar.sig()), a.fase = 0;
     return;
   }
   if (a.asoma <= 0 && azar.hasta(32 * 45) == 0) a.asoma = 1.5f, a.x = w * azar.rango(0.08f, 0.92f), a.y = h * azar.rango(0.15f, 0.9f);  // ¿había alguien ahí?
   if ((a.vuelve -= DT) < 0 && quieto_) return regresa();
+  if (a.invitado) return;
   if ((a.espera -= DT) > 0 || !quieto_) return;
   a.espera = azar.rango(12, 34);
   if (a.edad > a.dura * 1.2f) {
@@ -1091,6 +1106,10 @@ void Motor::empieza(int p) {
   a.reloj = 0;
   a.cursor = 0;
   a.despierta = false;
+  if (p > P_NADA) {
+    a.modo = 0;
+    return empiezaVisita(p);
+  }
   const float y = h * azar.rango(0.3f, 0.45f);
   switch (p) {
     case P_LEVANTA: {
@@ -1123,8 +1142,9 @@ void Motor::empieza(int p) {
       int x = entre((int)a.x, 12, w - 12), b = a.clase == CASA ? firme(x) - 7 : (int)(h * azar.rango(0.3f, 0.7f));
       for (const Casa& c : a.casa)
         if (c.viva && c.orgullo > 0.6f) x = c.x + c.idea.ancho * a.lado / 2, b = c.base - (c.idea.alto + altoTecho(c.idea)) * a.lado - 6;
+      if (a.invitado) b = posadero(x) - 6;
       a.tx = (float)x, a.ty = mayor((float)b, 10.0f);
-      a.modo = (u8)(azar.hasta(100) < (a.edad > a.dura * 0.6f ? 75 : 30));  // si lo que hay ya le cansa, sueña con otra cosa
+      a.modo = (u8)(!a.invitado && azar.hasta(100) < (a.edad > a.dura * 0.6f ? 75 : 30));  // si lo que hay ya le cansa, sueña con otra cosa
       habla(D_SUENO, 2.5f);
       break;
     }
@@ -1165,7 +1185,7 @@ void Motor::empieza(int p) {
       if (azar.hasta(100) < 65) habla(tuyo ? D_TUYO : p == P_LEY ? D_LEY : p == P_GESTO ? D_GESTO : k == buscaGesto("escribe", 7) ? D_LETRAS : D_DIBUJO, 2);
       break;
     }
-    case P_VETE: a.salida = (u8)azar.hasta(5), habla(D_ME_VOY, 2.2f); break;
+    case P_VETE: a.salida = (u8)azar.hasta(a.invitado ? 4 : 5), habla(D_ME_VOY, 2.2f); break;
     case P_ESCONDE:
       habla(D_ESCONDE, 2);
       for (int v = 0; v < 40; v++) {  // mejor detrás de algo
@@ -1392,7 +1412,7 @@ void Motor::trabaja() {
         a.fase = 2, a.sitioX = (int)a.reloj + 12;
       } else if (a.fase == 2 && quieto_ && a.reloj > a.sitioX) {
         a.sitioX = (int)a.reloj + 7 + azar.hasta(9);
-        if (azar.hasta(2)) habla(D_SONANDO, 2.5f);
+        if (a.invitado || azar.hasta(2)) habla(D_SONANDO, 2.5f);
         else muestraGesto(gestoDe(CALMA, azar.sig()));
       }
       if (a.despierta || (a.cansa <= 0 && quieto_ && a.fase != 1 && sala > 15 && a.reloj > 20)) {
@@ -1410,7 +1430,7 @@ void Motor::trabaja() {
       if (a.fase < 3 && a.reloj > 1.6f + a.fase * 0.9f) {
         a.fase++;
         a.golpe = 1;
-        hazlo("TIEMBLA 1 0.12");
+        if (!a.invitado) hazlo("TIEMBLA 1 0.12");
         if (a.fase == 1) habla(D_SOLO, 3);
       }
       if (a.reloj > 7) {  // nadie ha contestado: la próxima vez le costará más
@@ -1565,7 +1585,16 @@ void Motor::trabaja() {
 // ---------------------------------------------------------------- vivir
 void Motor::pasoHabitante() {
   Habitante& a = hab;
-  if (!a.vivo) return;
+  if (!a.vivo) return vieneDeVisita();
+  if (a.invitado && a.saluda) {  // entra por un lado, sin molestar
+    const bool nuevo = a.saluda == 1;
+    a.saluda = 0;
+    a.x = azar.hasta(2) ? -16 : w + 16.0f, a.y = h * azar.rango(0.15f, 0.5f);
+    a.tx = w * (a.x < 0 ? azar.rango(0.12f, 0.35f) : azar.rango(0.65f, 0.88f)), a.ty = h * azar.rango(0.2f, 0.5f);
+    a.espera = azar.rango(3, 6);
+    if (nuevo) habla(D_SOY, 3);
+    else if (azar.hasta(100) < 45) habla(D_VISITA, 2.5f);
+  }
   if (ocupado() && a.saluda) return;  // el mundo se está haciendo todavía
   if (a.saluda) {
     if (a.saluda < 3) {
@@ -1590,7 +1619,7 @@ void Motor::pasoHabitante() {
   a.presente += DT;
   a.asoma = mayor(0.0f, a.asoma - DT);
   if (nTick % (32 * 60) == 0 && a.r.minutos < 65535) a.r.minutos++;
-  a.agobio = entre(a.agobio + (holgura < 0.72f ? DT : -DT), 0.0f, 20.0f);
+  a.agobio = a.invitado ? 0 : entre(a.agobio + (holgura < 0.72f ? DT : -DT), 0.0f, 20.0f);
   if (a.agobio > 12 && !inventor.vivo) {  // nota cuándo se arrastra el mundo: suelta lastre, y si no basta se cansa antes de él
     a.agobio = 0;
     habla(D_PESA, 2.5f);
@@ -1636,7 +1665,7 @@ void Motor::pasoHabitante() {
     for (Gusto& q : a.gusto) q *= 0.999f;  // todo se perdona: a los diez minutos queda la mitad
     a.basura = 0;
     static const char* const VA[] = {"escombro", "confeti", "agua", "ceniza", "nieve", "hojas"};
-    for (int k = 0; k < (a.clase == CASA ? 6 : 2); k++) {
+    for (int k = 0; k < (a.invitado ? 0 : a.clase == CASA ? 6 : 2); k++) {
       const int id = buscaElem(VA[k], largo(VA[k]));
       if (id > 0 && sig.pct[id] > (k == 5 ? 7 : k == 4 ? 6 : k != 2 ? 0 : a.mar ? 34 : 1.5f)) a.basura |= (u16)(1u << id);
     }
@@ -1677,22 +1706,24 @@ void Motor::pasoHabitante() {
     return;
   }
   const bool oculto = a.proyecto == P_ESCONDE || a.proyecto == P_VETE;
-  if (a.miedo > 0.5f && !duerme && !oculto) {  // huye del dedo
+  if (a.miedo > 0.5f && !duerme && !oculto && a.proyecto != V_GUION) {  // huye del dedo
     const float dx = a.x - toqueX * w * 0.01f, dy = a.y - toqueY * h * 0.01f, d = raiz(dx * dx + dy * dy) + 1;
     a.tx = entre(a.x + dx / d * 60, 12.0f, w - 12.0f), a.ty = entre(a.y + dy / d * 40, 12.0f, h * 0.7f);
   } else if (dedoAbajo && a.tocaT > 0.5f && a.confianza > 0.45f && !a.roto && (a.proyecto == P_NADA || a.proyecto == P_MIRA)) {
     a.tx = (float)dedoX, a.ty = mayor(dedoY - 4.0f, 12.0f);  // se arrima
+  } else if (a.proyecto > P_NADA) {
+    pasoVisita();
   } else if (a.proyecto != P_NADA) {
     trabaja();
   } else if ((a.espera -= DT) < 0) {
-    empieza(escoge());
+    empieza(a.invitado ? escogeVisita() : escoge());
   }
   pasoMotas();
 
   // Cómo se mueve
   const bool sigue = pluma.viva && !duerme && a.proyecto >= P_MUNDO && !oculto, traga = a.proyecto == P_MUNDO && a.fase == 1 && a.modo == 2;
   const bool vuela = traga || (a.proyecto == P_VETE && a.fase == 1), quieto_ = a.proyecto == P_ESCONDE && a.fase == 1;
-  const float ir = sigue ? 0.035f : vuela ? 0.012f : a.miedo > 0.5f ? 0.02f : 0.006f, flota = duerme || quieto_ ? 0 : seno(t * 1.9f) * 2.2f;
+  const float ir = sigue ? 0.035f : vuela ? 0.012f : a.miedo > 0.5f ? 0.02f : a.proyecto > P_NADA ? 0.011f : 0.006f, flota = duerme || quieto_ || (a.proyecto == V_POSA && a.fase) ? 0 : seno(t * 1.9f) * 2.2f;
   a.vx += (a.tx - a.x) * ir, a.vy += (a.ty + flota - a.y) * ir;
   a.vx = entre(a.vx * 0.87f, -7.0f, 7.0f), a.vy = entre(a.vy * 0.87f, -7.0f, 7.0f);
   a.x += a.vx, a.y += a.vy;
@@ -1840,6 +1871,14 @@ void Motor::pintaHabitante(int y0, int filas, u16* d, bool inv, bool vuelta) {
         }
       }
     }
+  }
+  if (a.nLleva && elem[a.lleva].usado) {  // lo que lleva en las manos
+    u8 c[3];
+    colorElem(a.lleva, c);
+    const float r = R * (0.25f + 0.02f * a.nLleva), py = cy + R * 1.25f;
+    for (int j = mayor(ya, (int)(py - r)); j <= menor(yb - 1, (int)(py + r)); j++)
+      for (int i = mayor(0, (int)(cx - r)); i <= menor(w - 1, (int)(cx + r)); i++)
+        if ((i - cx) * (i - cx) + (j - py) * (j - py) < r * r) mezcla(fila(j)[i], inv, menor(255, c[0] + 30), menor(255, c[1] + 30), menor(255, c[2] + 30), (int)(250 * ve));
   }
   if (a.golpe > 0.05f) {  // llama al cristal: un aro que se abre
     const float r = R * (1.1f + (1 - a.golpe) * 2.2f);

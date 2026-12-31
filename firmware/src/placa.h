@@ -56,6 +56,8 @@ extern Ajustes ajustes;
 void abreAjustes();
 void guardaAjustes();
 void traeRecuerdos();                     // los del habitante, de antes de apagarla
+bool traeCompania();  // ¿se pasa quien vive aquí por todos los universos?
+void guardaCompania(bool si);
 void guardaRecuerdos();                   // si han cambiado
 void abreMemoria();                       // los universos guardados
 bool cargaUniverso(const char* id);

@@ -67,11 +67,11 @@ void Motor::paleta(const char* tipo, int n) {
   const int fondo = cual(tipo, n, "noche,dia,papel,ocaso,abismo");
   if (modo < 0) modo = z.hasta(6);
   float h0 = z.real();
-  if (hab.vivo && !n) {  // su humor también pinta
+  if (enSuCasa() && !n) {  // su humor también pinta
     if (hab.rabia > 0.45f) h0 = z.rango(-0.05f, 0.05f), modo = 0;
     else if (hab.animo < 0.3f && z.hasta(2)) modo = 5;
   }
-  if (hab.vivo && hab.r.etapa == E_COLOR) h0 = hab.r.etapaTono / 256.0f + z.rango(-0.05f, 0.05f), modo = z.hasta(3) ? 4 : modo;
+  if (enSuCasa() && hab.r.etapa == E_COLOR) h0 = hab.r.etapaTono / 256.0f + z.rango(-0.05f, 0.05f), modo = z.hasta(3) ? 4 : modo;
   const int trato = z.hasta(7);
   float h1[5];
   for (int k = 0; k < 5; k++) switch (trato) {
@@ -104,7 +104,7 @@ void Motor::paleta(const char* tipo, int n) {
   }
   deTono(h0 + 0.5f, 0.5f, 0.1f, v.pal[0]);
   deTono(h0 + z.rango(-0.1f, 0.1f), 0.1f, 0.96f, v.pal[6]);
-  const int f = hab.vivo && hab.r.etapa == E_NOCHE ? z.hasta(3) * 2 % 6 : fondo >= 0 ? fondo : modo == 2 ? 0 : z.hasta(9) < 5 ? 0 : 1 + z.hasta(3);
+  const int f = enSuCasa() && hab.r.etapa == E_NOCHE ? z.hasta(3) * 2 % 6 : fondo >= 0 ? fondo : modo == 2 ? 0 : z.hasta(9) < 5 ? 0 : 1 + z.hasta(3);
   const float hc = f == 3 ? 0.02f + 0.07f * z.real() : h0 + (z.hasta(2) ? 0.5f : 0) + z.rango(-0.08f, 0.08f);
   for (int k = 0; k < 3; k++) switch (f) {
       case 0: deTono(hc + k * 0.02f, 0.65f, 0.05f + 0.06f * k, v.pal[7 + k]); break;
@@ -254,6 +254,9 @@ int Motor::expande(const char* s, const char* fin, char* d, int n, int tam, Azar
         pega(v.var[q - 'A'], 13);
       } else if (q == 'T') {
         numero(t, 1);
+      } else if (q == 'X') {  // de lo que está hablando quien vive aquí
+        if (!hab.cosa[0]) return -1;
+        pega(hab.cosa, 13);
       } else if (q == 'N') {
         pega(hab.r.nombre[0] ? hab.r.nombre : "Demiurgo", 13);
       } else if (q == 'P' || q == 'Q' || q == 'S') {
@@ -360,7 +363,7 @@ bool Motor::inventa(int que, const char* tema, int n, u32 semilla_) {  // que: 0
       if (cual(tema, n, FINALES[i].nombre) >= 0) return haceFinal(i, semilla_);
     return false;
   }
-  if (hab.vivo) return imagina(k, semilla_);
+  if (enSuCasa()) return imagina(k, semilla_);
   if (dicha) azar.semilla(revuelve(semilla_ + 9));
   pendiente[0] = 0;
   if (tejiendo && vivoUniverso) disolucion = 28;
@@ -388,7 +391,7 @@ int Motor::buscaMundo(const char* s, int n) {
 }
 // Cuánto le va cada gesto: nace con unas manías que no tiene nadie más, y encima aprende.
 float Motor::simpatia(int gesto_) const {
-  if (!hab.vivo) return 1;
+  if (!enSuCasa()) return 1;
   u32 s = hab.r.tono * 131u + gesto_ * 977u;
   for (const char* q = hab.r.nombre; *q; q++) s = s * 31 + (u8)*q;
   return entre(0.2f + (revuelve(s) & 1023) / 640.0f + hab.r.mana[gesto_] / 50.0f, 0.1f, 3.5f);
@@ -419,7 +422,7 @@ bool Motor::haceGesto(int k, u32 semilla_) {
   Inventor& v = inventor;
   if ((v.vivo || pluma.viva) && !deCola) return false;
   if (k < 0 && (k = gestoDe(nullptr, semilla_)) < 0) return false;
-  if (hab.vivo) haceSitio(4, conBichos(GESTOS[k].leyes));
+  if (enSuCasa()) haceSitio(4, conBichos(GESTOS[k].leyes));
   v.semilla = semilla_ ? semilla_ : 1;
   v.az.semilla(revuelve(v.semilla + 3));
   v.nivel = 0;
@@ -440,13 +443,13 @@ bool Motor::haceFinal(int k, u32 semilla_) {
     for (int i = 0; i < N_FINALES; i++) {
       const char* n = FINALES[i].nombre;
       if (hecho == 256 + i || !vale(*this, FINALES[i].si)) continue;
-      const char* pega = !hab.vivo ? "" : hab.rabia > 0.4f ? "terremoto,incendio,bombardeo,estalla,agujero,diluvio,acido" : hab.animo < 0.35f ? "olvido,ceniza,nevada,persiana,tinta,apaga,musgo" : "";
+      const char* pega = !enSuCasa() ? "" : hab.rabia > 0.4f ? "terremoto,incendio,bombardeo,estalla,agujero,diluvio,acido" : hab.animo < 0.35f ? "olvido,ceniza,nevada,persiana,tinta,apaga,musgo" : "";
       const int peso = *pega && cual(n, largo(n), pega) >= 0 ? 8 : 1;
       cuantos += peso;
       if (z.hasta(cuantos) < peso) k = i;
     }
   if (k < 0) return false;
-  if (hab.vivo) haceSitio(3, conBichos(FINALES[k].leyes));
+  if (enSuCasa()) haceSitio(3, conBichos(FINALES[k].leyes));
   pluma.viva = false;
   v.semilla = semilla_ ? semilla_ : 1;
   v.az.semilla(revuelve(v.semilla + 5));
@@ -520,8 +523,8 @@ void Motor::pasoInventor() {
     if (!v.nivel) {
       v.vivo = false;
       if (!v.gesto) {  // $7 $8 $9 pasan a ser el cielo que de verdad ha quedado
-        for (int k = 0; k < 9; k++) v.pal[7 + k / 3][k % 3] = hab.vivo ? hab.cielo[k / 3][k % 3] : (u8)cieloMeta[k / 3][k % 3];
-        if (hab.vivo) mundoListo();
+        for (int k = 0; k < 9; k++) v.pal[7 + k / 3][k % 3] = enSuCasa() ? hab.cielo[k / 3][k % 3] : (u8)cieloMeta[k / 3][k % 3];
+        if (enSuCasa()) mundoListo();
       }
       break;
     }

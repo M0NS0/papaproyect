@@ -24,6 +24,10 @@ int main(int c, char** v) {
   m.ponHora(21, 47, 0);
   m.redonda = getenv("REDONDA") != nullptr;  // textos lejos de las esquinas
   m.piensa(getenv("PIENSA") != nullptr);     // la chispa del borde
+  m.compania = getenv("COMPANIA") != nullptr;  // que se pase quien vive aquí
+  int dx = 0, dy = 0;
+  float da = -1, db = -1;  // DEDO="x y desde hasta": el dedo apoyado ahí entre dos segundos
+  if (const char* q = getenv("DEDO")) sscanf(q, "%d %d %f %f", &dx, &dy, &da, &db);
   size_t pos = 0;
   std::vector<u16> px(w * h);
   double fin = atof(v[c - 1]);
@@ -50,6 +54,7 @@ int main(int c, char** v) {
       fclose(o);
       sig++;
     }
+    if (da >= 0 && k >= da * TPS && k <= db * TPS) m.toque(dx, dy, k < db * TPS);
     m.tick();
     Evento e;
     while (m.siguienteEvento(e))
