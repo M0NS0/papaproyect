@@ -127,6 +127,34 @@ describe('la mente con Claude Code', { concurrency: 6 }, () => {
     await hasta('que conteste', () => cc.oido().length === van + 1);
   });
 
+  test('una página hace de placa: solo una, se calla si nadie la ve y hereda lo que había', async t => {
+    const cc = claudeCode(t, `(n, m) => /ENSAYO/.test(m) ? '# vale' : /PIDE/.test(m) ? ${JSON.stringify(MAR)} : 'LUZ 10'`);
+    const c = await enciende(t, null, { ...cc.entorno, CADA_MINUTOS: '30' }), saluda = { w: 320, h: 240 };
+    const p = await c.placa(), a = await c.mira(), b = await c.mira(), dice = (de, d) => c.pon('/api/pantalla', { yo: de[0].yo, ...d });
+    const canal = ve => ve.filter(m => m.que === 'canal').map(m => m.t).join('');
+    await c.pon('/api/placa', { id: p.id, haz: 'pide', texto: 'un mar raro' });
+    await hasta('el mar', () => p.oido.includes('!piensa 0'), 30_000);
+    p.c.destroy();
+    await hasta('que se vaya', () => a.some(m => m.que === 'adios'));
+    assert.equal((await dice(a, { saluda, de: p.id })).status, 200);
+    await hasta('que le hablen', () => /!leyes/.test(canal(a)));
+    assert.equal((await (await dice(b, { saluda })).json()).otra.id, 'pagina');
+    assert.equal(canal(b), '');
+    await dice(a, { t: 'H id=demiurgo-0001 v=2 w=99 h=99\nL UNIVERSO "Cajón"\nL\nU Cajón\nG 20 55 arena\n' });
+    await hasta('el corazón para la obra de antes', () => b.some(m => m.que === 'diario' && m.diario.obras[0].corazones === 1 && m.diario.obras[0].nombre === 'Cajón'));
+    assert.ok(!b.some(m => m.que === 'placa' && m.placa.w === 99));
+    // Con la página tapada no se le ocurre nada; al volver a verla, sí.
+    const van = cc.oido().length;
+    await dice(a, { mira: false });
+    await espera(6000);
+    assert.equal(cc.oido().length, van);
+    assert.equal((await dice(a, { fin: true })).status, 200);
+    await hasta('que la otra lo sepa', () => b.some(m => m.que === 'adios' && m.id === 'pagina'));
+    assert.ok((await (await dice(b, { saluda })).json()).bien);
+    await hasta('ahora habla con la otra', () => /!atento 1/.test(canal(b)));
+    assert.equal((await c.pon('/api/pantalla', { yo: 'nadie', t: 'Z' })).status, 410);
+  });
+
   test('el diario: notas, puntería, parecidos y memoria', t => {
     const casa = fs.mkdtempSync(path.join(os.tmpdir(), 'demiurgo-diario-'));
     t.after(() => fs.rmSync(casa, { recursive: true, force: true }));

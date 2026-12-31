@@ -90,6 +90,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 .enplaca .soloaqui,.soloplaca{display:none}
 .enplaca .soloplaca{display:inline-flex}
 #senales[hidden]{display:none!important}
+.propia #senales{display:inline-flex}
 @keyframes late{to{background:#ff9d8f;box-shadow:-4px 0 0 #d9d7cd,4px 0 0 #d9d7cd,0 0 14px 4px #ff4a3cb0}}
 
 /* ------- materias */
@@ -319,6 +320,7 @@ let errores = [], hechos = [], toques = [];
 let ia = null, pidiendo = null, ultimaVez = 0, nombre = '', cual = 0;
 const placas = new Map;    // las que ha encontrado el cerebro, por su nombre
 let placa = null, mente = null, aMano = false, ultimoDedo = 0;
+let propia = false;        // no hay placa, y la pantalla donde vive la IA es esta
 const mios = (() => { try { return JSON.parse(localStorage.getItem('demiurgo.mios')) || []; } catch { return []; } })();
 const lienzo = $('pantalla'), ctx = lienzo.getContext('2d'), halo = $('halo').getContext('2d');
 
@@ -351,8 +353,9 @@ function carga(texto, deQuien) {
   if (!COMIENZA.test(texto)) texto = 'UNIVERSO "Sin nombre"\n' + texto;
   if (placa) return aPlaca('dicta', {texto});  // vuelve aquí ley a ley
   callaIA();
-  estrena(texto.split('\n').filter(l => l.trim()).map(l => ({t: l.trimEnd(), piden: /^\s*#/.test(l)})));
+  estrena(enLista(texto));
 }
+const enLista = texto => texto.split('\n').filter(l => l.trim()).map(l => ({t: l.trimEnd(), piden: /^\s*#/.test(l)}));
 function estrena(lista) {
   leyes = lista;
   errores = []; hechos = []; toques = [];
@@ -392,13 +395,16 @@ function cadaSegundo(ahora) {
   lectura();
   mundo.e.piensa((placa ? placa.parte.vivo : pidiendo) ? 1 : 0);
   // Si nadie habla con él, el universo improvisa. Es el mismo instinto que lleva la placa.
-  if (!placa && $('instinto').checked && !pidiendo && ahora - ultimaVez > 45000 && mundo.e.improvisa(240)) siguiente();
+  if (propia) laten(ahora);
+  else if (!placa && $('instinto').checked && !pidiendo && ahora - ultimaVez > 45000 && mundo.e.improvisa(240)) siguiente();
 }
 function atiende() {
   for (const [k, t] of mundo.eventos()) {
+    if (k < 7 && k !== 5) di('?ERTU?G'[k] + ' ' + t);
     if (k === 1) { if (!placa) falta(t); }
     else if (k === 2) {
       const [opcion, pregunta] = t.split('|');
+      if (propia) continue;
       if (placa) aPlaca('responde', {texto: opcion, pregunta});
       else { hechos.push(`A «${pregunta}» ha respondido «${opcion}».`); if (ia) pide(''); }
     }
@@ -415,7 +421,7 @@ const reloj = s => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(
 let bajoDedo = null;
 function lectura() {
   $('nombre').textContent = nombre || 'Sin nombre';
-  const s = placa?.signos || mundo.signos();
+  const s = !propia && placa?.signos || mundo.signos();
   let t = `${reloj(s.tiempo)}, ${Math.round(s.calor)} °C`;
   if (s.vivos) t += `, ${s.vivos} ${s.vivos === 1 ? 'criatura' : 'criaturas'}`;
   if (bajoDedo) {
@@ -442,10 +448,10 @@ lienzo.addEventListener('pointerdown', ev => {
   ev.preventDefault();
   lienzo.setPointerCapture(ev.pointerId);
   tocando = true;
-  lejos = placa && !mundo.e.preguntando();  // a una pregunta se contesta una sola vez
+  lejos = placa && !propia && !mundo.e.preguntando();  // a una pregunta se contesta una sola vez
   const [x, y] = donde(ev);
   bajoDedo = [x, y];
-  toques.push([Math.round(x * 100 / mundo.w), Math.round(y * 100 / mundo.h)]);
+  if (!placa) toques.push([Math.round(x * 100 / mundo.w), Math.round(y * 100 / mundo.h)]);
   toca(x, y, 1);
 });
 lienzo.addEventListener('pointermove', ev => {
@@ -496,13 +502,18 @@ async function ponTalla(t) {
   for (const x of ['modulo', 'halo']) $(x).classList.toggle('redonda', t.endsWith('r'));
   try { m.recuerdos = mundo?.recuerdos || JSON.parse(localStorage.getItem('demiurgo.alguien')); } catch {}
   mundo = m;
-  mundo.e.compania(placa ? 0 : 1);  // en la gemela no: el de verdad está en la placa
+  mundo.e.compania(placa && !propia ? 0 : 1);  // en la gemela no: el de verdad está en la placa
   encaja();
 }
 $('talla').addEventListener('change', async () => {
   const v = $('talla').value, f = placas.get(v.slice(6));
-  aMano = !f;  // quien elige una pantalla de mentira no quiere que se la cambien
+  aMano = !f && [...placas.values()].some(p => p !== placa || !propia);  // quien la elige teniendo placa no quiere que se la cambien
   if (!f) talla = v;
+  if (propia && !f) {
+    await ponTalla(talla);
+    estrena(leyes);
+    return void saluda();
+  }
   if (f || placa) return proyecta(f || null);
   const c = codigo();
   await ponTalla(talla);
@@ -541,7 +552,7 @@ function ponMaterias() {
       eligeMateria(b);
       const l = orden ? 'DEDO ' + orden : leyes.findLast(l => /^\s*DEDO\b/i.test(l.t))?.t.trim().split(';')[0] || 'DEDO mueve';
       mundo.linea(l);
-      if (placa) aPlaca('dedo', {orden: l.slice(5)});
+      if (placa && !propia) aPlaca('dedo', {orden: l.slice(5)});
     };
     return b;
   };
@@ -584,7 +595,8 @@ alClic('guarda', async () => {
   mios.unshift(u);
   recuerda();
   ponGaleria();
-  avisa($('guarda'), !placa ? 'Guardado' : await aPlaca('guarda', {nombre: u.nombre, texto: u.codigo}) ? 'Guardado, y en la placa' : 'Guardado solo aquí');
+  const bien = placa && await aPlaca('guarda', {nombre: u.nombre, texto: u.codigo});
+  avisa($('guarda'), !placa || propia ? 'Guardado' : bien ? 'Guardado, y en la placa' : 'Guardado solo aquí');
 });
 // Cada miniatura es un universo de verdad: nace, vive unos segundos y se queda quieto.
 let retratando = 0;
@@ -681,6 +693,8 @@ const cerebro = window.CEREBRO || {
   },
   // Devuelve la queja, o nada si ha ido bien.
   placa: d => fetch('api/placa', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(d)}).then(async r => r.ok ? '' : await r.text(), () => 'El cerebro no contesta.'),
+  // Esta página, haciendo de placa: lo que cuenta de su pantalla. Lo que contesta el cerebro, o nada.
+  pantalla: d => fetch('api/pantalla', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(d)}).then(r => r.ok ? r.json() : null, () => null),
   olvida: d => fetch('api/diario', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(d)}).catch(() => {}),
   foto: id => fetch('api/foto?id=' + encodeURIComponent(id)).then(r => r.ok ? r.blob() : null, () => null),
   async dicta({mensaje, imagen, alTexto, signal}) {
@@ -760,7 +774,11 @@ function callaIA() {
 async function pide(texto) {
   ultimaVez = performance.now();
   if (placa && mente.lista) return aPlaca('pide', {texto});
-  if (!ia && !mente) { parte('Buscando a la IA…', true); ia = await iaLista; }
+  if (!ia && !mente) {
+    parte('Buscando a la IA…', true);
+    ia = await iaLista;
+    if (placa && mente?.lista) return aPlaca('pide', {texto});
+  }
   if (!ia) return sinIA(texto);
   pidiendo?.abort();
   const control = pidiendo = new AbortController, mia = () => pidiendo === control;
@@ -833,33 +851,135 @@ $('ideas').append(...['Sorpréndeme', 'Que llueva oro', 'Un reloj hecho de hormi
 // gemela, que cumple las mismas leyes según se van dictando.
 const dolares = v => v.toFixed(2).replace('.', ',') + ' $';
 async function aPlaca(haz, datos) {
+  if (propia) await presentada;
+  if (!placa) return false;
   const queja = await cerebro.placa({id: placa.id, haz, ...datos});
   if (queja) parte(queja);
   return !queja;
 }
 function ponPlacas() {
-  const g = Object.assign(document.createElement('optgroup'), {label: 'En tu placa'});
-  g.append(...[...placas.values()].map(f => new Option(`${f.id}, ${f.w} × ${f.h}`, 'placa:' + f.id)));
-  if (!placas.size) g.append(Object.assign(new Option('Ninguna todavía'), {disabled: true}));
+  const g = Object.assign(document.createElement('optgroup'), {label: 'En tu placa'}), otras = [...placas.values()].filter(f => !propia || f !== placa);
+  g.append(...otras.map(f => new Option(`${f.id === PAGINA ? 'La otra página abierta' : f.id}, ${f.w} × ${f.h}`, 'placa:' + f.id)));
+  if (!otras.length) g.append(Object.assign(new Option('Ninguna todavía'), {disabled: true}));
   $('talla').querySelector('optgroup')?.remove();
   $('talla').prepend(g);
-  $('talla').value = placa ? 'placa:' + placa.id : talla;
+  $('talla').value = placa && !propia ? 'placa:' + placa.id : talla;
 }
-async function proyecta(f) {  // null: solo en esta página
+function viste() {
+  document.body.classList.toggle('enplaca', !!placa && !propia);
+  document.body.classList.toggle('propia', propia);
+  $('gemela').hidden = !placa || (propia && !mente?.lista);
+  if (placa) $('gemela').textContent = propia ? (aMano ? 'La IA también está en esta pantalla. Para volver a la placa, elígela en Pantalla.' : 'La IA está en esta pantalla. Cuando enciendas la placa, se pasará a ella.')
+    : `En directo en ${placa.id === PAGINA ? 'la otra página abierta' : `tu placa ${placa.id}, ${placa.porCable ? 'por cable' : 'por WiFi'}`}. Lo que tocas aquí se toca allí. Las leyes son las mismas; el azar, no.`;
+  ponPlacas();
+}
+let mudanzas = 0;
+async function proyecta(f, de) {  // null: solo en esta página. «de»: la placa que se acaba de ir
   callaIA();
   if (pausado) alternaPausa();
+  if (propia) desenchufa(true);
+  mudanzas++;
   placa = f;
-  document.body.classList.toggle('enplaca', !!f);
-  $('gemela').hidden = !f;
-  ponPlacas();
+  viste();
   if (f) {
-    $('gemela').textContent = `En directo en tu placa ${f.id}, ${f.porCable ? 'por cable' : 'por WiFi'}. Lo que tocas aquí se toca allí. Las leyes son las mismas; el azar, no.`;
     $('brillo').value = f.brillo;
     $('inclina').value = giro = 0;
   }
   reposo();
   await ponTalla(f ? `${f.w}x${f.h}${f.redonda ? 'r' : ''}` : talla);
-  if (placa === f) estrena(f ? f.leyes : leyes);
+  mudanzas--;
+  if (placa !== f) return;
+  estrena(f ? f.leyes : leyes);
+  if (!f) await enchufa(de);
+}
+
+// ------------------------------------------------------------------ esta página, haciendo de placa
+// Sin placa en casa, la IA vive aquí. La página habla con el cerebro el mismo idioma que el
+// firmware: cuenta su pantalla con líneas de una letra y cumple lo que le llega. Así tiene lo
+// mismo que allí: ideas propias, ensayos, corazones y cuaderno.
+const PAGINA = 'pagina';
+let yo = '', recien = true, atenta = false, relevo = 0, latidos = 0, guardando = false;
+let cartas = [], llevandolas = false;
+async function di(...lineas) {
+  if (!propia) return;
+  cartas.push(...lineas);
+  if (llevandolas) return;
+  llevandolas = true;
+  while (propia && cartas.length) await cerebro.pantalla({yo, t: cartas.splice(0).join('\n') + '\n'});
+  cartas = [];
+  llevandolas = false;
+}
+let presentada = null;
+const saluda = de => presentada = cerebro.pantalla({yo, saluda: {w: mundo.w, h: mundo.h, redonda: talla.endsWith('r')}, de, mira: !document.hidden});
+async function enchufa(de) {
+  if (!cerebro.pantalla || !yo || placa) return;
+  const f = placa = {id: PAGINA, w: mundo.w, h: mundo.h, brillo: 100, nombre, leyes, parte: {t: '', vivo: false}};
+  placas.set(PAGINA, f);
+  propia = true;
+  atenta = guardando = false;
+  relevo = 0;
+  viste();
+  reposo();
+  const r = await saluda(de);
+  if (placa !== f || (r && !r.otra)) return;
+  desenchufa();
+  viste();
+  if (r) oye({que: 'placa', placa: r.otra});  // ya hay otra página abierta: esta la acompaña
+}
+function desenchufa(avisando) {
+  if (avisando) cerebro.pantalla({yo, fin: true});
+  propia = false;
+  placas.delete(PAGINA);
+  placa = null;
+}
+document.addEventListener('visibilitychange', () => { if (propia) cerebro.pantalla({yo, mira: !document.hidden}); });  // si no la ve nadie, que no gaste
+function obedece(l) {
+  if (guardando) { if (l === '!fin') guardando = false, di('I guardado'); return; }
+  if (l[0] !== '!') {
+    ultimaVez = performance.now();
+    if (pausado) alternaPausa();
+    return mundo.dicta(l + '\n');
+  }
+  const [orden, ...datos] = l.slice(1).split(' ');
+  if (orden === 'atento') atenta = datos[0] === '1';
+  else if (orden === 'leyes') di(...leyes.map(l => 'L ' + l.t), 'L');
+  else if (orden === 'olvida') mundo.olvida();
+  else if (orden === 'siguiente') otroAqui();
+  else if (orden === 'dedo') mundo.e.toque(...datos.map(Number));
+  else if (orden === 'guarda') guardando = true;
+  else if (orden === 'foto') retrataAqui();
+}
+function otroAqui() {
+  cual = (cual + 1) % D.universos.length;
+  estrena(enLista(D.universos[cual].codigo));
+  di('C ' + D.universos[cual].id);
+}
+// La pantalla, fila a fila, en los mismos 16 bits por píxel que una de verdad.
+function retrataAqui() {
+  const k = Math.ceil(Math.max(mundo.w, mundo.h) / 480), w = Math.floor(mundo.w / k), h = Math.floor(mundo.h / k), p = mundo.e.pinta();
+  const px = new Uint8Array(mundo.e.memory.buffer, p, mundo.w * mundo.h * 4), filas = [];
+  for (let y = 0; y < h; y++) {
+    let fila = '';
+    for (let x = 0; x < w; x++) {
+      const o = (y * mundo.w + x) * k * 4, c = px[o] >> 3 << 11 | px[o + 1] >> 2 << 5 | px[o + 2] >> 3;
+      fila += String.fromCharCode(c >> 8, c & 255);
+    }
+    filas.push(`f ${y} ${btoa(fila)}`);
+  }
+  di(`F ${w} ${h}`, ...filas, 'F fin');
+}
+function laten(ahora) {  // una vez por segundo, como en la placa
+  if (latidos++ % 2) {
+    const s = mundo.signos(), lista = (l, n) => l.filter(x => x[1] > 0.004).map(([q, v]) => `${q}:${+v.toFixed(n)}`).join(','), quien = mundo.texto(mundo.e.alguien());
+    const [t, calor, cambio, quieto, vivos] = [s.tiempo, s.calor, s.cambio, s.quieto, s.vivos].map(Math.round);
+    di(...(quien ? ['V ' + quien] : []), `S t=${t} calor=${calor} cambio=${cambio} quieto=${quieto} vivos=${vivos} sala=100 m=${lista(s.materias, 2)} s=${lista(s.seres, 0)} u=${nombre}`);
+  }
+  // Lo que dicta la IA se respeta cinco minutos. Si el universo se agota, se le pide relevo; si no
+  // contesta en 45 segundos, o en cinco minutos si se lo está pensando, sale otro de la memoria.
+  if (!$('instinto').checked || ahora - ultimaVez < (atenta ? 300000 : 45000) || !mundo.e.improvisa(atenta ? 900 : 240)) return void (relevo = 0);
+  if (!atenta) di('Z'), otroAqui();
+  else if (!relevo) relevo = ahora, di('Z');
+  else if (ahora - relevo > (placa.parte.vivo ? 300000 : 45000)) relevo = 0, otroAqui();
 }
 // Un toque a distancia. Va una petición cada vez, y mientras tanto solo importa el último sitio.
 let dedos = [], llevando = false;
@@ -917,12 +1037,20 @@ function oye(m) {
   if (m.id && !f) return;
   switch (m.que) {
     case 'todo':
+      if (propia) desenchufa();  // la conexión es otra: hay que volver a presentarse
+      yo = m.yo || '';
       for (const id of [...placas.keys()]) if (!m.placas.some(p => p.id === id)) oye({que: 'adios', id});
       oye({que: 'mente', ...m.mente});
       if (m.diario) cuaderno(m.diario);
       for (const p of m.placas) oye({que: 'placa', placa: p});
-      ponPlacas();
+      if (!placa && !mudanzas) {
+        if (recien && m.pagina?.length) estrena(m.pagina);  // al volver a abrirla, sigue donde estaba
+        enchufa();
+      }
+      recien = false;
+      viste();
       break;
+    case 'canal': if (propia) m.t.split('\n').filter(Boolean).forEach(obedece); break;
     case 'diario': cuaderno(m.diario); break;
     case 'gusta': if (mia) $('parteTexto').textContent = m.t ? `Le has dejado un corazón sobre «${m.t}».` : 'Le has dejado un corazón.'; break;
     case 'mente': {
@@ -932,12 +1060,14 @@ function oye(m) {
       $('gasto').hidden = !m.lista && !m.gastado;
       $('gasto').textContent = m.cuenta ?? `Hoy ${dolares(m.gastado)} de ${dolares(m.presupuesto)}`;
       if (cambia && !pidiendo) reposo();
+      if (propia) viste();
       break;
     }
     case 'placa': {
       const p = m.placa, ya = placas.get(p.id);
       placas.set(p.id, Object.assign(ya || {}, p));
-      if (!placa && !aMano) return void proyecta(placas.get(p.id));
+      if (propia && ya === placa) break;
+      if ((!placa || propia) && !aMano) return void proyecta(placas.get(p.id));
       ponPlacas();
       if (ya && ya === placa) {
         if (codigo() !== p.leyes.map(l => l.t).join('\n')) estrena(p.leyes);
@@ -947,21 +1077,25 @@ function oye(m) {
     }
     case 'adios':
       placas.delete(m.id);
-      if (mia) proyecta(null).then(() => placa || parte('La placa se ha ido. En cuanto vuelva, sigo en ella.'));
+      if (mia) proyecta([...placas.values()][0] || null, m.id).then(() => {
+        const t = 'La placa se ha ido. ' + (propia && mente?.lista ? 'La IA sigue aquí.' : 'En cuanto vuelva, sigo en ella.');
+        if (!placa) parte(t);
+        else if (propia && !placa.parte.t && m.id !== PAGINA) placa.parte.t = t, reposo();
+      });
       else ponPlacas();
       break;
     case 'leyes':
       Object.assign(f, {leyes: m.leyes, nombre: m.nombre});
-      if (mia) estrena(f.leyes);
+      if (mia && !propia) estrena(f.leyes);
       break;
     case 'ley':
       f.leyes = suma(f.leyes, m.t, m.piden);
       if (!mia) break;
       if (COMIENZA.test(m.t)) errores = [], quejas();
       apunta(m.t, m.piden);
-      if (!m.piden) mundo.dicta(m.t + '\n');
+      if (!m.piden && !propia) mundo.dicta(m.t + '\n');
       break;
-    case 'olvida': if (mia) mundo.olvida(); break;
+    case 'olvida': if (mia && !propia) mundo.olvida(); break;
     case 'dicta':  // leyes que llegan de fuera sin que haya placa: para esta pantalla
       if (COMIENZA.test(m.t)) carga(m.t);
       else for (const l of m.t.split('\n').filter(l => l.trim())) apunta(l, /^\s*#/.test(l)), mundo.dicta(l + '\n');
@@ -972,9 +1106,9 @@ function oye(m) {
       if (mia) nombre = m.nombre, lectura();
       break;
     case 'falta': if (mia) falta(m.t); break;
-    case 'respuesta': if (mia) mundo.dicta('CALLA\n'); break;  // ya no hay nada que preguntar
+    case 'respuesta': if (mia && !propia) mundo.dicta('CALLA\n'); break;  // ya no hay nada que preguntar
     case 'toque':
-      if (!mia || tocando || performance.now() - ultimoDedo < 1500) break;  // el mío ya se ha visto
+      if (!mia || propia || tocando || performance.now() - ultimoDedo < 1500) break;  // el mío ya se ha visto
       mundo.e.toque(m.x * mundo.w / 100, m.y * mundo.h / 100, 1);
       setTimeout(() => mundo.e.toque(m.x * mundo.w / 100, m.y * mundo.h / 100, 0), 150);
       break;

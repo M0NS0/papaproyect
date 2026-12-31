@@ -6,7 +6,7 @@ Un universo en la pantalla de un ESP32. Cada píxel es un átomo: cae, fluye, ar
 
 Puedes pedirle lo que quieras («un faro en plena tormenta», «un reloj hecho de hormigas», «que llueva oro»), tocar la pantalla, contestar a sus preguntas o dejarla sola: sigue inventando, y si se va la WiFi la placa continúa por instinto.
 
-## Probarlo sin placa
+## Probarlo sin placa ni IA
 
 Abre `web/index.html` en el navegador. Es el mismo motor que corre en el ESP32, con treinta y tres universos que se pueden tocar, inclinar y reescribir. No necesita conexión ni IA.
 
@@ -66,6 +66,8 @@ La forma buena es la primera, con Claude Code en tu ordenador: actúa sola y val
 3. En Windows, doble clic en `Demiurgo.cmd`. En Mac o Linux, `cd cerebro && ABRE=1 npm start`, o `npm install && ABRE=1 npm run cable` si la placa va por cable.
 
 Se abre una página y la placa aparece en ella sola, por WiFi o por cable. Si el cortafuegos de Windows pregunta, permite las redes privadas. Deja la ventana abierta mientras quieras que piense; al cerrarla, la placa sigue por instinto.
+
+**Sin placa.** Si está apagada o no tienes, la IA vive en la página, con lo mismo que allí: ideas propias, ensayos, corazones y el mismo cuaderno. Si la placa se apaga a mitad, el universo sigue en la página; cuando vuelve, la IA se pasa a ella. Para tenerla en los dos sitios, elige una medida en Pantalla con la placa encendida. Con la página cerrada o tapada no se le ocurre nada, y así no gasta.
 
 **Cómo sabe si te gusta.** Deja el dedo quieto dos segundos sobre lo que sea: sale un corazón y la mente se entera de qué había debajo. También cuenta que toques, que te quedes, que guardes un universo o que lo quites enseguida. En la página hay un botón de Me gusta y otro de Otra cosa.
 

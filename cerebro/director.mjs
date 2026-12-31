@@ -176,6 +176,15 @@ export class Director {
     this.#proxima = this.cada ? ya + Math.min(this.cada * 2 ** this.#solas, Math.max(this.cada, DESCANSO)) : Infinity;
   }
 
+  // La placa se ha ido y la persona sigue en otra pantalla: lo que había puesto sigue allí.
+  hereda(otro) {
+    this.#suelta();
+    this.leyes = [...otro.leyes];
+    this.#obra = otro.#obra;
+    this.#persona = otro.#persona;
+    this.#turnoFin = Date.now();  // no hace falta que nazca nada
+  }
+
   // ---- lo que hace la persona desde la página o el terminal
   pide(texto) { return this.interviene('pide', texto.slice(0, 1000)); }
   responde(opcion, pregunta, enLaPlaca = true) {
@@ -213,7 +222,7 @@ export class Director {
 
   // ---- el reloj: una vez por segundo
   late() {
-    if (!this.viva) return;
+    if (!this.viva || this.placa.dormida) return;
     const ya = Date.now(), atenta = !this.mente.impide();
     if (atenta !== this.#atenta) this.placa.manda(`!atento ${+(this.#atenta = atenta)}`);
     if (!atenta || this.#turno) return;
@@ -354,7 +363,7 @@ export class Director {
   }
   #estado() {
     const { w, h, redonda, tactil, nombre, alguien, signos: s } = this.placa, d = new Date();
-    const toca = tactil ? 'se toca con el dedo' : this.miran() ? 'la persona la toca desde su móvil o su ordenador' : 'no es táctil: no hagas preguntas ni juegos de tocar';
+    const toca = this.placa.enPagina ? 'en una página del ordenador de la persona, que hace de placa; se toca con el dedo o el ratón' : tactil ? 'se toca con el dedo' : this.miran() ? 'la persona la toca desde su móvil o su ordenador' : 'no es táctil: no hagas preguntas ni juegos de tocar';
     const l = [`PANTALLA ${w}x${h}${redonda ? ' redonda (las esquinas no se ven)' : ''}, ${toca}. Son las ${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')} del ${d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' })}.`];
     if (s) {
       l.push(`UNIVERSO "${nombre}", ${s.tiempo} segundos de vida, ${s.calor} °C, cambio ${s.cambio}%${s.quieto > 4 ? `, ${s.quieto} s sin que pase nada` : ''}${s.sala < 100 ? `, luz de la habitación ${s.sala}` : ''}.`,

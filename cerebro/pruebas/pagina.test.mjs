@@ -104,11 +104,18 @@ test('la placa aparece como una pantalla más y la página es su mando', opcione
 
   // Se va y vuelve
   placa.c.destroy();
-  await hasta('que la página siga sola', async () => !await v.p.locator('#gemela').isVisible() && /se ha ido/.test(await v.texto('parteTexto')));
+  const puestas = (await v.leyes()).join();
+  await hasta('que la IA siga en la página', async () => /está en esta pantalla/.test(await v.texto('gemela')) && /se ha ido\. La IA sigue aquí/.test(await v.texto('parteTexto')));
+  assert.equal((await v.leyes()).join(), puestas);
   assert.equal(await v.p.inputValue('#talla'), '320x240');
   assert.equal(await v.p.locator('#pausa').isVisible(), true);
   await c.placa();
-  await hasta('que vuelva a la placa', () => v.p.locator('#gemela').isVisible());
+  await hasta('que vuelva a la placa', async () => /En directo en tu placa/.test(await v.texto('gemela')) && !await v.p.locator('#pausa').isVisible());
+  // Y si la persona prefiere esta pantalla, la IA está en las dos.
+  await v.p.selectOption('#talla', '240x320');
+  await hasta('la IA aquí también', async () => /también está en esta pantalla/.test(await v.texto('gemela')));
+  await v.p.selectOption('#talla', 'placa:' + placa.id);
+  await hasta('la placa otra vez', async () => /En directo en tu placa/.test(await v.texto('gemela')));
   assert.deepEqual(v.quejas, []);
 });
 
@@ -129,6 +136,56 @@ test('el cuaderno de la mente: lo que cree, lo que esperaba y los corazones', op
   await v.p.click('#nogusta');
   await hasta('otra cosa', () => c.claude.pedidos.some(p => /no le gusta/.test(dicho(p))));
   assert.deepEqual(v.quejas, []);
+});
+
+test('sin placa, la IA vive en la página: ideas propias, ensayo, corazones y cuaderno', opciones, async t => {
+  const c = await enciende(t, (p, n) => {
+    const d = dicho(p);
+    if (/ENSAYO/.test(d)) return '# vale';
+    if (/Acabas de llegar/.test(d)) return '# idea: un lago de oro\n# espero 6: brilla\nUNIVERSO "Lago"\nQUITA textos\nCIELO #102030\nPINTA oro rect 0 50 100 100\nHABITANTE ve 50 20\nVUELA ALTO';
+    if (/PIDE\npregunta/.test(d)) return 'PREGUNTA "¿Más?" "Sí" "No"';
+    return '# aprendo: le gusta el oro\nLUZ 80';
+  }, { CADA_MINUTOS: '30', TALLER: '1' });
+  const v = await abre(t, c);
+  await hasta('que llegue', async () => /está en esta pantalla/.test(await v.texto('gemela')));
+  assert.equal(await v.p.locator('#pausa').isVisible(), true);
+  await hasta('que invente sin que se lo pidan', async () => await v.texto('nombre') === 'Lago', 25_000);
+  const [p] = c.claude.pedidos, foto = Buffer.from(p.messages[0].content.find(x => x.type === 'image').source.data, 'base64');
+  assert.match(dicho(p), /PANTALLA 320x240, en una página del ordenador[^]*UNIVERSO "La isla que respira"[^]*MATERIAS .*agua \d+%[^]*pez \d+[^]*LEYES YA ESCRITAS[^]*UNIVERSO "La isla/);
+  assert.deepEqual([foto.readUInt32BE(16), foto.readUInt32BE(20)], [640, 480]);
+  await hasta('el error, contado y visto', async () => /vuela/i.test(await v.texto('quejas')));
+
+  // Un corazón: el dedo quieto sobre el oro
+  await espera(1500);
+  const r = await v.p.locator('#pantalla').boundingBox();
+  await v.p.mouse.move(r.x + r.width * 0.3, r.y + r.height * 0.85);
+  await v.p.mouse.down();
+  await hasta('el corazón', async () => /corazón sobre «oro»/.test(await v.texto('parteTexto')));
+  await v.p.mouse.up();
+  await hasta('en el cuaderno', async () => /^Lagoun lago de oroEsperaba un 6 y ha sacado un 7,7\. Un corazón/.test(await v.texto('obras')));
+  await v.pide('pregunta');
+  await hasta('la pregunta', async () => await v.pregunta() && (await espera(500), v.pregunta()));
+  await v.toca(25, 92);
+  await hasta('la respuesta', () => c.claude.pedidos.some(p => /A «¿Más\?» ha respondido «Sí»/.test(dicho(p))));
+  await hasta('lo que cree', async () => /le gusta el oro/.test(await v.texto('creo')));
+  assert.match(dicho(c.claude.pedidos.at(-1)), /QUIEN VIVE AHÍ/);
+  const guardar = v.p.click('#guarda');
+  await guardar;
+  await hasta('guardado', async () => /^Guardado$/.test(await v.texto('guarda')));
+
+  // Otra página la acompaña; si la primera se cierra, la IA se pasa a la segunda con lo que había.
+  const w = await abre(t, c);
+  await hasta('la segunda mira a la primera', async () => /la otra página abierta/.test(await w.texto('gemela')) && await w.texto('nombre') === 'Lago');
+  await v.p.close();
+  await hasta('la segunda toma el relevo', async () => /está en esta pantalla/.test(await w.texto('gemela')));
+  assert.equal((await w.leyes()).filter(l => /^UNIVERSO/.test(l)).join(), 'UNIVERSO "Lago"');
+  // Y al volver a abrirla, sigue donde estaba.
+  await w.p.reload();
+  await hasta('lo de antes', async () => await w.texto('nombre') === 'Lago' && /está en esta pantalla/.test(await w.texto('gemela')));
+  await w.p.click('#otro');
+  await hasta('otro de la memoria', async () => await w.texto('nombre') !== 'Lago');
+  await hasta('la nota de Lago, cerrada', () => /No hay placa: la página hace de pantalla/.test(c.dice()));
+  assert.deepEqual([v.quejas, w.quejas], [[], []]);
 });
 
 test('sin placa, la página simula y pide las leyes a Claude', opciones, async t => {
@@ -153,7 +210,7 @@ test('sin IA, la página dice por qué y busca algo parecido', opciones, async t
   await hasta('el motivo', async () => /clave/i.test(await v.texto('parteTexto')));
   await v.pide('un acuario con peces');
   await hasta('algo parecido', async () => /parecido/.test(await v.texto('parteTexto')) && await v.p.locator('#nombre').textContent() !== '');
-  assert.match((await v.leyes()).join('\n'), /pez/);
+  await hasta('sus leyes', async () => /pez/.test((await v.leyes()).join('\n')));
   assert.equal(c.claude.pedidos.length, 0);
   assert.deepEqual(v.quejas, []);
 });

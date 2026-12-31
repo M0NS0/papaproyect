@@ -9,6 +9,7 @@
 // Se ajusta con cerebro/.env (mira .env.ejemplo). Se arranca con «npm start», o con «npm run cable»
 // si la placa va por USB.
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -19,6 +20,7 @@ import { Director, SinMente, mal, mando, texto } from './director.mjs';
 import { CUADERNO, Diario } from './diario.mjs';
 import { Memoria } from './memoria.mjs';
 import { MenteCode } from './mente-code.mjs';
+import { Placa } from './placa.mjs';
 import { cablesPosibles, esDeCasa, esperaPlacas, vigilaCable } from './placas.mjs';
 import { Taller } from './taller.mjs';
 
@@ -69,7 +71,7 @@ diario.alCambiar(() => { pendiente ??= setTimeout(() => { pendiente = null; avis
 
 // ---------------------------------------------------------------- las placas
 const directores = new Map();  // por nombre de placa: si se va y vuelve, sigue donde estaba
-function alLlegar(placa) {
+function alLlegar(placa, de) {
   placa.on('info', t => cuenta(`[${placa.id || 'placa'}] ${t}`));
   placa.once('hola', () => {
     let d = directores.get(placa.id);
@@ -83,13 +85,24 @@ function alLlegar(placa) {
     }
     placa.on('adios', () => {
       if (d.placa !== placa) return;
-      cuenta(`La placa ${placa.id} se ha ido.`);
+      cuenta(placa.enPagina ? 'La página ya no hace de pantalla.' : `La placa ${placa.id} se ha ido.`);
       avisa({ que: 'adios', id: placa.id });
     });
+    if (de) d.hereda(de);
     d.adopta(placa);
-    cuenta(`Ha llegado la placa ${placa.id}: ${placa.w} × ${placa.h}${placa.porCable ? ', por cable' : ''}.`);
+    cuenta(placa.enPagina ? `No hay placa: la página hace de pantalla, ${placa.w} × ${placa.h}.` : `Ha llegado la placa ${placa.id}: ${placa.w} × ${placa.h}${placa.porCable ? ', por cable' : ''}.`);
     avisa({ que: 'placa', placa: d.ficha() });
   });
+}
+// Sin placa en casa, la página abierta hace de placa: habla el mismo idioma. Lo que cuenta llega por
+// POST /api/pantalla, y lo que se le manda va por su /api/vivo. Solo una a la vez; las demás la miran.
+const ID_PAGINA = 'pagina', abiertas = new Map();
+const pagina = () => directores.get(ID_PAGINA);
+function haceDePlaca(suya, de) {
+  // Mientras la página esté abierta está viva, aunque el navegador le duerma los relojes.
+  const p = suya.placa = new Placa({ escribe: t => suya.r.write(`data: ${JSON.stringify({ que: 'canal', t })}\n\n`), suelta() {} }, false, () => () => {});
+  p.enPagina = true;
+  alLlegar(p, de);
 }
 const vivas = () => [...directores.values()].filter(d => d.viva);
 
@@ -129,9 +142,15 @@ const RUTAS = {
   // Lo que pasa en las placas, según pasa.
   'GET /api/vivo': (q, r) => {
     r.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
-    r.write(`retry: 2000\ndata: ${JSON.stringify({ que: 'todo', mente: deLaMente(), diario: diario.ficha(), placas: vivas().map(d => d.ficha()) })}\n\n`);
+    const yo = randomUUID(), suya = { r, placa: null };
+    abiertas.set(yo, suya);
+    r.write(`retry: 2000\ndata: ${JSON.stringify({ que: 'todo', yo, pagina: pagina()?.leyes, mente: deLaMente(), diario: diario.ficha(), placas: vivas().map(d => d.ficha()) })}\n\n`);
     miran.add(r);
-    r.on('close', () => miran.delete(r));
+    r.on('close', () => {
+      miran.delete(r);
+      abiertas.delete(yo);
+      suya.placa?.cierra();
+    });
   },
   'GET /api/foto': async (q, r, u) => {
     const d = directores.get(u.searchParams.get('id')), png = d?.viva && await d.placa.foto();
@@ -149,6 +168,25 @@ const RUTAS = {
     empieza();
     r.end();
     avisa({ que: 'mente', ...deLaMente() });
+  },
+  'POST /api/pantalla': async (q, r) => {
+    const d = await lee(q), suya = abiertas.get(d.yo);
+    if (!suya) mal(410, 'Esa página ya no está.');
+    if (d.fin) suya.placa?.cierra();
+    else if (d.saluda) {
+      if (!suya.placa?.viva) {
+        if (pagina()?.viva) return json(r, { otra: pagina().ficha() });
+        const de = directores.get(d.de);
+        haceDePlaca(suya, de !== pagina() && de);
+      }
+      const { w, h, redonda } = d.saluda;
+      suya.placa.dormida = d.mira === false;
+      suya.placa.oye(`H id=${ID_PAGINA} v=2 w=${+w} h=${+h} redonda=${+!!redonda} tactil=1 brillo=100\n`);
+    } else if (suya.placa?.viva) {
+      if (typeof d.mira === 'boolean') suya.placa.dormida = !d.mira;
+      suya.placa.oye(texto(d, 't', 1_500_000).replace(/^H .*$/gm, ''));
+    }
+    json(r, { bien: true });
   },
   // Lo que la mente cree de la persona es de la persona: puede borrarlo.
   'POST /api/diario': async (q, r) => {
