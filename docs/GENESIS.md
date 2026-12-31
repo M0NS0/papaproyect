@@ -120,9 +120,17 @@ En fórmulas y textos: `intentos`, `fallos`, `puestas`, `epoca` y `cerrado` (1 c
 
 ## Alguien que vive ahí
 
-`HABITANTE` trae a alguien al mundo: un ser de luz con nombre, carácter y gustos propios, que nadie dirige. Si la pantalla está vacía, se imagina dónde está; si ya hay un mundo, se queda en él. Se aburre, se siente solo, se cansa, se enfada y tiene miedo, y según eso levanta algo, pinta, cambia una ley, trae animales, lo rompe todo, juega, sueña, se esconde o deja ese mundo y se inventa otro. También decide si está: a veces se va y el mundo sigue sin él. No hace falta nada más que `CIELO #000000` y `HABITANTE`. `HABITANTE nuevo nombre="Lumi"` hace que venga otro que no recuerda nada.
+`HABITANTE` trae a alguien al mundo: un ser de luz con nombre, carácter y gustos propios. Ese mundo pasa a ser su casa: si está vacía se imagina dónde está, y según se aburra, se canse, se enfade o tenga miedo levanta algo, pinta, cambia una ley, trae animales, lo rompe todo, sueña, se esconde o se va. `HABITANTE nuevo nombre="Lumi"` hace que venga otro que no recuerda nada.
 
-El dedo no le da órdenes. En el aire suelta oro, que él recoge y usa. Sobre algo sólido, lo desmorona. A él se le acaricia dejando el dedo quieto encima, y golpear la pantalla le asusta. Si trazas algo de un tirón, se lo queda y lo usa. De todo eso aprende qué te gusta, y cuánto fiarse de ti.
+`HABITANTE invitado` lo trae de visita a un mundo que no es suyo: mira, comenta, coge un puñado de algo y lo deja en otro sitio, sigue a un bicho, se sienta, baila o duerme, sin construir ni cambiar nada. En la placa se pasa él solo por todos los universos. `QUITA habitante` lo echa de este.
+
+En los dos casos se le puede dirigir; si no se le dice nada en unos segundos, sigue a lo suyo:
+
+- `HABITANTE ve 30 40`, `mira 70 20`, `posa 60 0` (se sienta en lo primero que haya en esa columna), `baila`, `duerme`, `despierta`, `escondete`, `vete`, `ven`, `llama` (golpea el cristal), `muda` (otro cuerpo), `talla 2`.
+- `HABITANTE dice "frase corta"`; `HABITANTE siente alegria|tristeza|rabia|miedo|ternura|sorpresa|sueno|calma`.
+- `HABITANTE coge arena`, después `ve`, y `suelta`. `HABITANTE sigue pez`.
+
+El dedo no le da órdenes. Quieto dos segundos sobre lo que sea es un corazón: eso gusta. En su casa, en el aire suelta oro, que él recoge y usa; frotar algo sólido lo desmorona, y si trazas algo de un tirón se lo queda y lo usa. Golpear la pantalla le asusta. De todo eso aprende qué te gusta, y cuánto fiarse de ti.
 
 `IDEA volcan` le sugiere algo. Pesa en lo próximo que decida, pero hará lo que quiera. Entiende:
 
@@ -132,7 +140,7 @@ El dedo no le da órdenes. En el aire suelta oro, que él recoge y usa. Sobre al
 - un gesto: `aurora meteoros erupcion eclipse confeti fuegos remolino granizo telarana portal arcoiris luciernagas serpiente ruleta…`
 - cómo son sus obras: `alto ancho luz`; cuerpo `torre piramide montana castillo arco cupula`; remate `terraza tejado almenas boveda aguja faro`; materia `piedra ladrillo madera marmol metal musgo suya oro`
 
-En fórmulas y textos: `animo` y `confianza` (0..100) y `obras`. Es su casa: con él, usa `IDEA` antes que `PINTA` o `EXPLOTA`, no cambies el `DEDO` y déjale materias libres, que inventa las suyas.
+En fórmulas y textos: `animo` y `confianza` (0..100) y `obras`. En su casa, usa `IDEA` antes que `PINTA` o `EXPLOTA`, no cambies el `DEDO` y déjale materias libres, que inventa las suyas.
 
 ## Tiempo y reflejos
 

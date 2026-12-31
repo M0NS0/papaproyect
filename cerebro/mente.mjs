@@ -31,10 +31,10 @@ export class Mente {
   #cliente = new Anthropic();
   #ocupada = 0;
 
-  constructor({ modelo, esfuerzo, presupuesto, memoria, persona, guia }) {
+  constructor({ modelo, esfuerzo, presupuesto, memoria, persona, cuaderno, guia }) {
     Object.assign(this, { modelo, esfuerzo, presupuesto, memoria });
     // Siempre idéntico, letra a letra: así Claude lo lee de la caché y cuesta veinte veces menos.
-    this.sistema = [persona, VOLVER, guia].map(t => fs.existsSync(t) ? fs.readFileSync(t, 'utf8').trim() : t).join('\n\n');
+    this.sistema = [persona, cuaderno, VOLVER, guia].filter(Boolean).map(t => fs.existsSync(t) ? fs.readFileSync(t, 'utf8').trim() : t).join('\n\n');
   }
   // Pregunta por el modelo, que es gratis: así se sabe si la clave vale antes de gastar nada.
   async despierta() {

@@ -93,6 +93,11 @@ API(hora) void hora(int h, int mi, int s) { m->ponHora(h, mi, s); }
 API(recuerdos) const void* recuerdos() { return &m->recuerdos(); }
 API(tamRecuerdos) int tamRecuerdos() { return sizeof(Recuerdos); }
 API(recuerda) int recuerda(int n) { return m->recuerda(buzon_, n); }
+API(alguien) const char* alguien() {  // cómo está quien vive ahí
+  if (!m->habitado()) return nullptr;
+  m->cuentaHabitante(buzon_, 400);
+  return buzon_;
+}
 API(evento) int evento() { return m->siguienteEvento(ev) ? ev.tipo : 0; }
 API(texto) const char* texto() { return ev.texto; }
 API(universo) const char* universo() { return m->nombreUniverso(); }

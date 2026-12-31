@@ -50,6 +50,7 @@ bool patillaLibre(int patilla) {
 #endif
   return true;
 }
+static bool pensando = false;  // la mente está en ello: con el ensayo tarda un par de minutos
 static void callaPsram() {
 #if CONFIG_IDF_TARGET_ESP32 && !defined(BOARD_HAS_PSRAM)
   if (esp_efuse_get_pkg_ver() != EFUSE_RD_CHIP_VER_PKG_ESP32D0WDR2V3) return;
@@ -138,7 +139,7 @@ static void ordena(const char* s, bool porSerie) {
     palabra(s, a, sizeof a);
     dice("O %s", a);
   } else if (es("atento")) atento = numero(1);
-  else if (es("piensa")) universo.piensa(numero(1)), dictado = millis();
+  else if (es("piensa")) universo.piensa(pensando = numero(1)), dictado = millis();
   else if (es("signos")) {
     const bool callada = porSerie && !escuchan();  // por USB solo salen solos si alguien ha dicho !hola
     if (callada) hablaPorSerie(true);
@@ -377,14 +378,14 @@ void loop() {
   } else {
     // Lo que dicta la mente o la persona se respeta: el instinto calla cinco minutos. Después
     // vuelve a hacer de las suyas y, si el universo se agota, pide relevo a quien esté atento;
-    // si nadie releva en 45 segundos, la placa se las apaña.
+    // si nadie releva en 45 segundos, o en cinco minutos si se lo está pensando, la placa se las apaña.
     const bool alguien = acompanado();
     instinto.discreto = dictado && millis() - dictado < 300000;
     instinto.paciencia = alguien ? 900 : 180;
     if (instinto.paso(universo)) {
       if (!alguien) cargaOtro();
       else if (!relevo) relevo = millis(), dice("Z");
-      else if (millis() - relevo > 45000) relevo = 0, cargaOtro();
+      else if (millis() - relevo > (pensando ? 300000 : 45000)) relevo = 0, cargaOtro();
     } else relevo = 0;
   }
 

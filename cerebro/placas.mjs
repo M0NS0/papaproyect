@@ -63,7 +63,7 @@ export function vigilaCable({ ruta, alLlegar, cuenta }) {
   const intenta = async () => {
     try {
       const donde = ruta === 'auto' ? (await cablesPosibles())[0]?.ruta : ruta;
-      if (!donde) throw new Error('no veo ninguna placa por USB');
+      if (!donde) throw new Error('no veo ninguna placa por USB. Si va por WiFi, da igual');
       const p = porCanal(await abre(donde), true);
       queja = '';
       p.on('adios', () => setTimeout(intenta, 2000));

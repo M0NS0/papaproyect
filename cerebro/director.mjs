@@ -13,6 +13,19 @@ export const VOLVER = `# Volver
 
 Cuando termines, te volverán a llamar si la persona hace algo o dentro de unos minutos. Si tienes un plan con tiempos (una historia en actos, un juego que hay que arbitrar, algo que quieres ver cómo acaba), pide antes la vez con una última línea \`# vuelve 60\`: son segundos, de 20 a 1800. No lo uses por costumbre: los reflejos ya hacen que el universo siga solo.`;
 
+// Cómo se ensaya un universo antes de enseñarlo.
+const ENSAYO = (borrador, r, parecida) => `ENSAYO: esto es lo que acabas de escribir. Todavía no lo ha visto nadie.
+${borrador.join('\n')}
+
+${r.errores.length ? `NO SE ENTENDIÓ\n${r.errores.join('\n')}\n\n` : ''}La imagen son cuatro fotos de tu universo, de izquierda a derecha y de arriba abajo: ${r.momentos.map(s => `a los ${s} s`).join(', ')}.
+${r.notas.join('\n')}${parecida ? `\nSe parece mucho a «${parecida}», que ya hiciste.` : ''}${r.vacio ? '\nCasi no se ve nada.' : ''}
+
+Míralo como quien pasa por delante, no como quien lo ha escrito. ¿Se entiende en un segundo? ¿Hay algo a lo que se te vayan los ojos? ¿Se ve lo que querías? ¿Está vivo a los 60 segundos? ¿Lo enseñarías con orgullo?
+- Si sí, contesta solo \`# vale\`.
+- Si se puede mejorar, escribe el universo entero otra vez, corregido.
+- Si la idea no funciona, tírala y escribe otra.`;
+
+const espera = ms => new Promise(r => setTimeout(r, ms));
 const MINUTO = 60_000;
 const DESCANSO = 60 * MINUTO;        // lo más que se separan las intervenciones a solas
 const COMIENZA = /^\s*(UNIVERSO|MUNDO|ESCENA)\b/i;
@@ -27,6 +40,8 @@ const MOTIVOS = {
   nace: () => 'Acabas de llegar a esta placa. Haz un universo para empezar, que tenga algo que ver con el momento del día o del año y no se parezca a los últimos.',
   cita: () => 'Pediste volver ahora. Mira cómo va y sigue con tu plan.',
   sola: () => 'Nadie ha pedido nada. Decide tú: un giro pequeño, una pregunta, un universo nuevo si este ya ha dado de sí, o nada (`# sigue`).',
+  gusta: () => 'Acaba de dejarte un corazón: el dedo quieto encima. Es lo mejor que te puede pasar. Piensa qué ha visto justo ahí y apúntalo (`# aprendo: …`). Luego agradéceselo con algo pequeño que pase en ese sitio, sin estropear lo que le ha gustado.',
+  nogusta: () => 'La persona ha dicho que esto no le gusta. Piensa por qué, apunta lo que aprendes (`# aprendo: …`) y haz un universo nuevo que vaya por otro lado.',
   errores: () => 'Corrige lo que no se entendió. No añadas nada más.',
 };
 
@@ -49,9 +64,11 @@ export class Director {
   parte = { t: '', vivo: false };
   #turno = null; #solas = 0; #proxima = Infinity; #cita = 0; #nace = 0;
   #persona = 0; #dictado = 0; #toque = 0; #turnoFin = 0; #corregible = false; #atenta = null;
+  #corazon = 0; #hola = 0; #relevo = false; #obra = null;
 
-  constructor({ mente, memoria, avisa, cada, miran }) {
-    Object.assign(this, { mente, memoria, avisa, cada: cada * MINUTO, miran });
+  // El diario y el taller son opcionales: sin ellos dicta de memoria y a la primera.
+  constructor({ mente, memoria, avisa, cada, miran, diario = null, taller = null, pausa = 200 }) {
+    Object.assign(this, { mente, memoria, avisa, cada: cada * MINUTO, miran, diario, taller, pausa });
   }
   ritmo(minutos) { this.cada = minutos * MINUTO; this.#programa(); }  // 0: solo cuando la llamen
   get id() { return this.placa.id; }
@@ -71,7 +88,11 @@ export class Director {
     this.placa = placa;
     const mia = f => (...a) => { if (this.placa === placa) f(...a); };
     placa.on('hola', mia(() => this.#recibe()));
-    placa.on('universo', mia(nombre => this.#cuenta('nombre', { nombre })));
+    placa.on('universo', mia(nombre => {
+      const o = this.#obra;  // quien vive ahí también se inventa mundos por su cuenta
+      if (o && o.nombre !== nombre && Date.now() - o.cuando > 20_000) this.#cierra('fin');
+      this.#cuenta('nombre', { nombre });
+    }));
     placa.on('signos', mia(signos => this.#cuenta('signos', { signos, nombre: placa.nombre })));
     placa.on('falta', mia(t => {
       if (this.errores.length < 12 && !this.errores.includes(t)) this.errores.push(t);
@@ -80,16 +101,24 @@ export class Director {
     placa.on('respuesta', mia((opcion, pregunta) => this.responde(opcion, pregunta)));
     placa.on('toque', mia((x, y) => {
       this.toques.push([x, y]);
+      this.#senal('toque');
       this.#presente();
       this.#toque = this.#persona;
       this.#cuenta('toque', { x, y });
     }));
-    placa.on('boton', mia(() => this.interviene('boton')));
+    placa.on('gusta', mia((x, y, que) => this.gusta(x, y, que)));
+    placa.on('boton', mia(() => {
+      this.#cierra('salta');
+      this.interviene('boton');
+    }));
     placa.on('relevo', mia(() => {
+      this.#relevo = true;
       // Si hace mucho que no hay nadie, que elija la placa otro de su memoria: es gratis.
       if (Date.now() - this.#persona < 30 * MINUTO) this.interviene('relevo');
     }));
-    placa.on('carga', mia(() => {  // la placa ha cambiado de universo por su cuenta
+    placa.on('carga', mia(() => {  // la placa ha cambiado de universo: lo ha pedido la persona, o se acababa solo
+      this.#cierra(this.#relevo || Date.now() - this.#hola < 20_000 ? 'fin' : 'salta');
+      this.#relevo = false;
       this.#suelta();
       this.#limpia();
       placa.manda('!leyes');
@@ -105,12 +134,38 @@ export class Director {
   #recibe() {
     const d = new Date();
     this.#suelta();
+    this.#hola = Date.now();
     this.#atenta = !this.mente.impide();
     this.placa.manda(`!atento ${+this.#atenta}\n!hora ${d.getHours()}:${d.getMinutes()}:${d.getSeconds()}\n!leyes`);
     if (this.cada && Date.now() - this.#turnoFin > 10 * MINUTO) this.#nace = Date.now() + 9000;  // tras la entradilla
     this.#programa();
   }
   #limpia() { this.hechos = []; this.errores = []; this.toques = []; }
+  // ---- lo que le pasa a la obra que hay puesta. Las que no ha hecho la mente también enseñan.
+  #senal(que, dato) {
+    if (!this.diario) return;
+    if (!this.#obra || this.#obra.fin) this.#obra = this.diario.empieza({ nombre: this.placa.nombre, mia: false, leyes: this.#codigo() });
+    this.diario.pasa(this.#obra, que, dato);
+  }
+  #cierra(como) {
+    if (this.#obra && !this.#obra.fin) this.diario.acaba(this.#obra, como);
+    this.#obra = null;
+  }
+  #codigo() { return this.leyes.filter(l => !l.piden).map(l => l.t).join('\n'); }
+  gusta(x, y, que = '') {
+    const el = !!que && this.placa.alguien?.split(' ')[0] === que;
+    this.hechos.push(x == null ? 'Ha pulsado el corazón: esto le gusta.' : `Ha dejado el dedo quieto en ${x} ${y}, sobre ${el ? 'ti' : `«${que}»`}: un corazón. Eso le gusta.`);
+    this.#senal('corazon', el ? 'ti' : que || 'todo');
+    this.#presente();
+    this.#corazon = this.#persona;
+    this.#cuenta('gusta', { x, y, t: que });
+  }
+  nogusta() {
+    if (!this.#obra) this.#senal('toque');
+    this.#cierra('nogusta');
+    return this.interviene('nogusta');
+  }
+  guarda() { this.#senal('guarda'); }
   #presente() {  // hay alguien delante
     this.#persona = Date.now();
     this.#solas = 0;
@@ -133,7 +188,7 @@ export class Director {
     this.para();
     this.#presente();
     const lineas = texto.split('\n').map(l => l.trimEnd()).filter(l => l.trim()).slice(0, 300);
-    if (lineas.some(l => COMIENZA.test(l))) this.#limpia(), this.#olvida();
+    if (lineas.some(l => COMIENZA.test(l))) this.#limpia(), this.#olvida(), this.#cierra('fin');
     for (const l of lineas) this.#apunta(l, /^\s*#/.test(l));
     this.placa.manda(lineas.filter(l => !/^\s*[#!]/.test(l)).join('\n'));
   }
@@ -164,6 +219,7 @@ export class Director {
     if (!atenta || this.#turno) return;
     if (this.#nace && ya > this.#nace) return this.interviene('nace');
     if (this.errores.length && this.#corregible && ya - this.#dictado > 3000) return this.interviene('errores');
+    if (this.#corazon && ya - this.#corazon > 4000 && ya - this.#turnoFin > MINUTO / 2 && this.cada) return this.interviene('gusta');
     if (this.toques.length && ya - this.#toque > 5000 && ya - this.#turnoFin > 1.5 * MINUTO && this.cada) return this.interviene('toques');
     if (ya > this.#proxima) return this.interviene(this.#cita ? 'cita' : 'sola');
   }
@@ -175,42 +231,74 @@ export class Director {
     this.#cuenta('ley', { t, piden });
   }
   async interviene(motivo, texto = '') {
-    const aSolas = ['sola', 'cita', 'nace', 'relevo', 'errores'].includes(motivo);
+    const aSolas = ['sola', 'cita', 'nace', 'relevo', 'errores'].includes(motivo), espontanea = aSolas || motivo === 'toques' || motivo === 'gusta';
     if (this.#turno) {
-      if (aSolas || motivo === 'toques') return;
+      if (espontanea) return;
       this.para();
     }
     if (!aSolas) this.#presente();
     this.#nace = 0;
-    const no = this.mente.impide();
-    if (no) return this.#informa(no);
+    this.#corazon = 0;
+    const no = this.mente.impide() || (espontanea && this.mente.frena?.());
+    if (no) return this.#programa(), this.#informa(no);
     const turno = this.#turno = new AbortController(), placa = this.placa, mio = () => this.#turno === turno;
     this.#informa('Pensando…', true);
     placa.manda('!piensa 1');
     const foto = await placa.foto();
     if (!mio()) return;
     const antes = { hechos: this.hechos, errores: this.errores, toques: this.toques };
-    const mensaje = `${this.#estado()}\n\n${MOTIVOS[motivo](texto)}`;
-    if (texto) this.#apunta('# ' + texto.replace(/\s+/g, ' '), true), this.memoria.recuerda('peticiones', texto);
+    // Si crea porque quiere y tiene diario, unas veces va sobre seguro y otras salta al vacío.
+    const libre = ['sola', 'nace', 'relevo', 'boton'].includes(motivo) && this.diario?.propon();
+    const encargo = MOTIVOS[motivo](texto) + (libre ? `\nSi haces un universo nuevo: ${libre.texto}` : '');
+    const mensaje = `${this.#estado()}\n\n${encargo}`;
+    if (texto) {
+      this.#apunta('# ' + texto.replace(/\s+/g, ' '), true);
+      this.memoria.recuerda('peticiones', texto);
+      if (this.#obra) this.#senal('pide', texto);
+    }
     this.#limpia();
     this.#corregible = false;
     this.#cita = 0;
-    let lineas = 0, cita = 0;
+    let lineas = 0, cita = 0, borrador = null;
+    const notas = {};
+    const dicta = l => {
+      if (!lineas++) this.#informa('Dictando las leyes…', true);
+      const u = /^\s*(?:UNIVERSO|MUNDO|ESCENA)\s+"(.+?)"/i.exec(l);
+      if (u) {
+        this.#relevo = false;
+        this.memoria.recuerda('universos', u[1]);
+        if (this.diario) this.#cierra('fin'), this.#obra = this.diario.empieza({ ...notas, nombre: u[1], modo: libre?.modo || motivo });
+      }
+      this.#apunta(l);
+      placa.manda(l);
+    };
     const r = renglones(l => {
       if (!mio() || !(l = l.trim())) return;
       const v = /^#\s*vuelve\s+(\d+)/i.exec(l);
       if (v) cita = Math.min(Math.max(+v[1], 20), 1800) * 1000;
+      if (this.diario?.constructor.lee(l, notas)) return;
       if (/^(#|```|!)/.test(l)) return;  // las órdenes para la placa no son cosa de la IA
-      if (!lineas++) this.#informa('Dictando las leyes…', true);
-      const u = /^\s*(?:UNIVERSO|MUNDO|ESCENA)\s+"(.+?)"/i.exec(l);
-      if (u) this.memoria.recuerda('universos', u[1]);
-      this.#apunta(l);
-      placa.manda(l);
+      if (this.taller && !lineas && !borrador && COMIENZA.test(l)) borrador = [], this.#informa('Escribiendo un universo…', true);
+      if (borrador) borrador.push(l);
+      else dicta(l);
     });
     let final;
     try {
       await this.mente.dicta({ mensaje, foto, signal: turno.signal, alTexto: t => r.mete(t) });
       r.fin();
+      if (mio() && borrador) {
+        const e = await this.#ensaya(borrador, notas, encargo, turno.signal, mio);
+        for (const l of e.lineas) {  // con calma: verlo nacer es parte de la gracia
+          if (!mio()) return;
+          dicta(l);
+          await espera(Math.min(this.pausa, 8000 / e.lineas.length));
+        }
+        if (this.#obra && e.huella) this.#obra.huella = e.huella;
+      }
+      if (mio() && this.diario) {
+        this.diario.aprende(notas);
+        if (this.#obra?.mia) this.#obra.leyes = this.#codigo().slice(0, 2500);
+      }
       final = lineas ? `${lineas} ${lineas === 1 ? 'ley nueva' : 'leyes nuevas'}.` : 'Ha preferido no tocar nada.';
       this.#corregible = motivo !== 'errores';  // se corrige una vez, no en bucle
     } catch (e) {
@@ -228,6 +316,42 @@ export class Director {
     // La cita se respeta si hay alguien para verla; si no, manda el ritmo de estar a solas.
     if (cita && this.cada && this.#dictado - this.#persona < 10 * MINUTO) this.#cita = 1, this.#proxima = this.#dictado + cita;
   }
+  // Lo prueba en el taller, se lo enseña a quien lo ha escrito y le deja corregirlo o tirarlo.
+  async #ensaya(borrador, notas, encargo, signal, mio) {
+    let mejor = null;
+    for (let vuelta = 0; ; vuelta++) {
+      this.#informa(vuelta ? 'Ensayando la versión corregida…' : 'Ensayando lo que ha escrito, antes de enseñarlo…', true);
+      let r;
+      try { r = await this.taller.ensaya(borrador, this.placa, signal); }
+      catch (e) {
+        if (signal.aborted) throw e;
+        return { lineas: borrador };  // sin taller se dicta tal cual
+      }
+      if (!mio()) return { lineas: [] };
+      const mal = r.errores.length + (r.vacio ? 10 : 0);
+      if (!mejor || mal <= mejor.mal) mejor = { lineas: borrador, huella: r.huella, mal };
+      if (vuelta === 2 || (vuelta && !mal)) return mejor;
+      this.#informa('Mirando cómo ha quedado…', true);
+      const otro = [], suyas = {};
+      const lee = renglones(l => {
+        if (!(l = l.trim()) || this.diario?.constructor.lee(l, suyas) || /^(#|```|!)/.test(l)) return;
+        if (otro.length || COMIENZA.test(l)) otro.push(l);
+      });
+      try {
+        await this.mente.dicta({
+          mensaje: `${encargo}\n${notas.idea ? `\nTU IDEA: ${notas.idea}\n` : ''}\n${ENSAYO(borrador, r, this.diario?.parecida(r.huella)?.nombre)}`,
+          foto: r.hoja, signal, alTexto: t => lee.mete(t),
+        });
+        lee.fin();
+      } catch (e) {
+        if (signal.aborted) throw e;
+        return mejor;  // no ha podido mirarlo: se enseña lo que hay
+      }
+      if (otro.length < 2) return mejor;
+      Object.assign(notas, suyas);
+      borrador = otro;
+    }
+  }
   #estado() {
     const { w, h, redonda, tactil, nombre, alguien, signos: s } = this.placa, d = new Date();
     const toca = tactil ? 'se toca con el dedo' : this.miran() ? 'la persona la toca desde su móvil o su ordenador' : 'no es táctil: no hagas preguntas ni juegos de tocar';
@@ -244,6 +368,8 @@ export class Director {
     const t = this.toques, hechos = this.hechos.slice(-6);
     if (t.length) hechos.push(`Ha tocado la pantalla ${t.length === 1 ? 'una vez' : t.length + ' veces'}, la última en ${t.at(-1).join(' ')}.`);
     if (hechos.length) l.push('LA PERSONA', ...hechos);
+    if (alguien && this.placa.version < 2) l.push('Esta placa lleva un programa antiguo: no entiende HABITANTE ve, dice, mira y compañía. Usa DI.');
+    if (this.diario) return l.push('', this.diario.texto()), l.join('\n');
     const { peticiones, universos } = this.memoria;
     if (peticiones.length) l.push('LO QUE HA PEDIDO ÚLTIMAMENTE: ' + peticiones.slice(-8).join(' / '));
     if (universos.length) l.push('TUS ÚLTIMOS UNIVERSOS: ' + universos.slice(-10).join(' / '));
@@ -265,6 +391,8 @@ export async function mando(dir, d) {
     case 'para': dir.para(); break;
     case 'responde': dir.responde(t, texto(d, 'pregunta', 200), false); break;
     case 'siguiente': placa.manda('!siguiente'); break;
+    case 'gusta': dir.gusta(); break;
+    case 'nogusta': dir.nogusta(); break;
     case 'dedo':  // toca en la placa donde han tocado en la página, o cambia lo que vierte el dedo
       if (d.orden) placa.manda('DEDO ' + texto(d, 'orden', 100).replace(/[\r\n]/g, ' '));
       else placa.manda(`!dedo ${atomo(d.x, placa.w)} ${atomo(d.y, placa.h)} ${+!!d.pulsa}`);
@@ -282,6 +410,7 @@ export async function mando(dir, d) {
       placa.manda(`!guarda ${id}\n${t.split('\n').filter(l => !/^\s*!/.test(l)).join('\n')}\n!fin`);
       const que = await dice;
       if (que !== 'guardado') mal(507, que);
+      dir.guarda();
       break;
     }
     default: mal(400, 'No sé hacer eso.');

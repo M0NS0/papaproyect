@@ -112,6 +112,25 @@ test('la placa aparece como una pantalla más y la página es su mando', opcione
   assert.deepEqual(v.quejas, []);
 });
 
+test('el cuaderno de la mente: lo que cree, lo que esperaba y los corazones', opciones, async t => {
+  const c = await enciende(t, p => /LA PERSONA PIDE/.test(dicho(p)) ? '# idea: un faro que da sombra\n# estilo "linterna mágica": negro y un solo haz\n# espero 7: le gusta la noche\n# aprendo: le gustan los sitios solos\nUNIVERSO "Faro al revés"\nLUZ 40' : 'LUZ 30');
+  const placa = await c.placa(), v = await abre(t, c);
+  await hasta('la gemela', () => v.p.locator('#gemela').isVisible());
+  await v.pide('un faro');
+  await hasta('lo que cree', async () => /sitios solos/.test(await v.texto('creo')));
+  assert.match(await v.texto('obras'), /^Faro al revés, linterna mágicaun faro que da sombraEsperaba un 7 y aún no sabe/);
+  placa.di('G 30 40 faro');
+  await hasta('el corazón', async () => /corazón sobre «faro»/.test(await v.texto('parteTexto')));
+  await v.p.click('#gusta');
+  await hasta('dos corazones', async () => /ha sacado un 8,3\. 2 corazones/.test(await v.texto('obras')));
+  if (process.env.FOTO) await v.p.screenshot({ path: process.env.FOTO, fullPage: true });
+  await v.p.click('#creo button');
+  await hasta('que lo olvide', async () => /Todavía nada/.test(await v.texto('creo')));
+  await v.p.click('#nogusta');
+  await hasta('otra cosa', () => c.claude.pedidos.some(p => /no le gusta/.test(dicho(p))));
+  assert.deepEqual(v.quejas, []);
+});
+
 test('sin placa, la página simula y pide las leyes a Claude', opciones, async t => {
   const c = await enciende(t, (q, n) => n === 1 ? { texto: 'UNIVERSO "Uno"\n' + 'PINTA agua rect 0 60 100 100\n'.repeat(30), ritmo: 40 } : { texto: 'UNIVERSO "Dos"\nPINTA oro rect 0 60 100 100\n' });
   const v = await abre(t, c, { viewport: { width: 360, height: 740 }, isMobile: true, hasTouch: true });

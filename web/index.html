@@ -89,6 +89,7 @@ input[type=range]::-moz-range-thumb{width:18px;height:18px;border-radius:50%;bac
 #gasto{margin-left:auto;padding-left:10px;color:var(--tenue);font-size:14px;text-align:right;font-variant-numeric:tabular-nums}
 .enplaca .soloaqui,.soloplaca{display:none}
 .enplaca .soloplaca{display:inline-flex}
+#senales[hidden]{display:none!important}
 @keyframes late{to{background:#ff9d8f;box-shadow:-4px 0 0 #d9d7cd,4px 0 0 #d9d7cd,0 0 14px 4px #ff4a3cb0}}
 
 /* ------- materias */
@@ -117,6 +118,29 @@ border:solid #cfcdc3;border-width:0 9px;fill:#f7e8b4;padding:0}
 .chip .sueto:hover{background:#d9d6cb;color:#17171a}
 #quejas{margin-top:10px;font-size:14px;line-height:1.4;color:#ffb3a7}
 
+/* ------- el cuaderno de la mente: una etiqueta de papel pegada a la placa */
+#cuaderno{background:var(--papel);border-radius:6px;padding:20px 22px;box-shadow:0 3px 12px #0003;display:grid;gap:18px 40px;grid-template-columns:minmax(0,1fr)}
+#cuaderno>header{all:unset;display:block}
+#cuaderno header p,#cuaderno .nada{color:var(--tenue);max-width:70ch}
+#cuaderno h3{margin:0 0 8px;font-size:17px;font-weight:800}
+#cuaderno ul{list-style:none;margin:0;padding:0}
+#creo li{display:flex;gap:6px;align-items:start;border-top:1px solid color-mix(in srgb,var(--linea) 30%,transparent);padding:4px 0}
+#creo li span{flex:1;padding:9px 0;line-height:1.4}
+#creo button{width:44px;height:44px;flex:none;border:0;background:none;cursor:pointer;display:grid;place-items:center}
+#creo button svg{width:14px;height:14px;stroke:var(--tenue);stroke-width:3;fill:none}
+#creo button:hover svg{stroke:var(--led)}
+#obras li{border-top:1px solid color-mix(in srgb,var(--linea) 30%,transparent);padding:11px 0 12px}
+#obras b{font-weight:800}
+#obras p{color:var(--tenue);font-size:15px;line-height:1.35}
+#obras p::first-letter{text-transform:uppercase}
+/* lo que esperaba (el hueco) y lo que pasó (el punto), de 0 a 10 */
+.nota{position:relative;height:16px;margin:8px 8px 4px;background:linear-gradient(var(--linea),var(--linea)) center/100% 2px no-repeat}
+.nota i{position:absolute;top:0;width:16px;height:16px;margin-left:-8px;border-radius:50%;border:3px solid var(--tinta);background:var(--papel)}
+.nota .fue{background:var(--led);border-color:var(--led)}
+.nota .fue{width:12px;height:12px;top:2px;margin-left:-6px}
+#senales{display:flex;flex-wrap:wrap;gap:8px}
+#senales svg{width:18px;height:18px;fill:var(--led);vertical-align:-3px;margin-right:7px}
+
 /* ------- la memoria */
 #memoria>p{color:var(--tenue);margin:4px 0 14px;max-width:70ch}
 #galeria{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:18px 16px}
@@ -129,8 +153,8 @@ border:solid #cfcdc3;border-width:0 9px;fill:#f7e8b4;padding:0}
 .oculto{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 
 @media(min-width:1000px){
-main{grid-template-columns:minmax(0,1.72fr) minmax(0,1fr);grid-template-areas:"mesa habla" "mesa chip" "mandos chip" "dedo dedo" "memoria memoria";grid-template-rows:auto auto 1fr;column-gap:36px}
-#mesa{grid-area:mesa}#mandos{grid-area:mandos}#habla{grid-area:habla}.chip{grid-area:chip}#dedo{grid-area:dedo}#memoria{grid-area:memoria}
+main{grid-template-columns:minmax(0,1.72fr) minmax(0,1fr);grid-template-areas:"mesa habla" "mesa chip" "mandos chip" "cuaderno cuaderno" "dedo dedo" "memoria memoria";grid-template-rows:auto auto 1fr;column-gap:36px}
+#mesa{grid-area:mesa}#mandos{grid-area:mandos}#habla{grid-area:habla}.chip{grid-area:chip}#dedo{grid-area:dedo}#cuaderno{grid-area:cuaderno;grid-template-columns:repeat(2,minmax(0,1fr))}#cuaderno header{grid-column:1/-1!important}#memoria{grid-area:memoria}
 #leyes,#editor{flex:1 1 0;height:auto;min-height:220px}}
 @media(max-width:480px){header{padding:12px 14px 10px}header p{font-size:15px}main{padding:0 14px 32px;gap:18px}#modulo{padding:8px;border-radius:11px}.lleno{padding:0 15px}#mandos{gap:4px 14px}
 #habla label{font-size:20px}#ideas{flex-wrap:nowrap;overflow-x:auto;margin:10px -14px 0;padding:0 14px 4px;scrollbar-width:none}#ideas .sueto{flex:none}}
@@ -172,6 +196,10 @@ main{grid-template-columns:minmax(0,1.72fr) minmax(0,1fr);grid-template-areas:"m
     <button class="tecla" id="otro" type="button"><i><svg viewBox="0 0 24 24"><path d="M3 3l12 9-12 9zM16 3h5v18h-5z"/></svg></i><span>Siguiente</span></button>
     <label class="inter soloaqui" title="Cuando nadie dice nada, el universo provoca algo por su cuenta"><input type="checkbox" id="instinto" checked>Improvisa</label>
     <label class="inter" id="vozCaja" hidden><input type="checkbox" id="voz">Voz</label>
+    <span id="senales" class="soloplaca" hidden>
+      <button class="sueto" id="gusta" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21C5 15.500 2 12 2 8a5 5 0 0 1 10-1.500A5 5 0 0 1 22 8c0 4-3 7.500-10 13z"/></svg>Me gusta</button>
+      <button class="sueto" id="nogusta" type="button">Otra cosa</button>
+    </span>
     <label class="ajuste soloplaca">Brillo<input type="range" id="brillo" min="5" max="100"></label>
     <label class="ajuste soloaqui">Inclinar<input type="range" id="inclina" min="-180" max="180" value="0" aria-label="Inclinar la placa, en grados"></label>
     <label class="ajuste">Pantalla<select id="talla">
@@ -191,6 +219,21 @@ main{grid-template-columns:minmax(0,1.72fr) minmax(0,1fr);grid-template-areas:"m
       <button class="sueto" id="guarda" type="button">Guardar en la memoria</button>
     </div>
     <p id="quejas" hidden></p>
+  </section>
+
+  <section id="cuaderno" aria-labelledby="cuadernoTitulo" hidden>
+    <header>
+      <h2 id="cuadernoTitulo">Su cuaderno</h2>
+      <p id="punteria"></p>
+    </header>
+    <div>
+      <h3>Lo que cree de ti</h3>
+      <ul id="creo"></ul>
+    </div>
+    <div>
+      <h3>Lo que ha hecho</h3>
+      <ul id="obras"></ul>
+    </div>
   </section>
 
   <section id="dedo">
@@ -638,6 +681,7 @@ const cerebro = window.CEREBRO || {
   },
   // Devuelve la queja, o nada si ha ido bien.
   placa: d => fetch('api/placa', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(d)}).then(async r => r.ok ? '' : await r.text(), () => 'El cerebro no contesta.'),
+  olvida: d => fetch('api/diario', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify(d)}).catch(() => {}),
   foto: id => fetch('api/foto?id=' + encodeURIComponent(id)).then(r => r.ok ? r.blob() : null, () => null),
   async dicta({mensaje, imagen, alTexto, signal}) {
     const r = await fetch('api/dicta', {method: 'POST', signal, headers: {'content-type': 'application/json'}, body: JSON.stringify({mensaje, imagen})});
@@ -831,6 +875,37 @@ async function dedoLejano(x, y, pulsa) {
 setInterval(() => { if (tocando && lejos && placa) dedoLejano(...bajoDedo, 1); }, 400);  // sin noticias, la placa levanta el dedo
 $('brillo').addEventListener('change', () => aPlaca('brillo', {valor: +$('brillo').value}));
 
+// ------------------------------------------------------------------ el cuaderno de la mente
+const crea = (que, cosas = {}, ...hijos) => { const e = Object.assign(document.createElement(que), cosas); e.append(...hijos); return e; };
+const coma = v => String(v).replace('.', ',');
+function cuaderno(d) {
+  $('cuaderno').hidden = $('senales').hidden = false;
+  $('punteria').textContent = d.yerra == null ? 'Antes de enseñarte algo apunta qué nota cree que le pondrás. Luego mira lo que haces y saca sus conclusiones. Para dejarle un corazón, deja el dedo quieto en la pantalla.'
+    : `Apunta qué nota le pondrás a cada cosa antes de enseñártela. Ahora mismo se equivoca en ${coma(d.yerra)} puntos de 10.`;
+  $('creo').replaceChildren(...d.creo.map((t, n) => {
+    const b = crea('button', {type: 'button', title: 'Que lo olvide', innerHTML: '<svg viewBox="0 0 14 14"><path d="M1 1l12 12M13 1L1 13"/></svg>'});
+    b.setAttribute('aria-label', `Que olvide: ${t}`);
+    b.onclick = () => cerebro.olvida({olvida: 'creo', n});
+    return crea('li', {}, crea('span', {textContent: t}), b);
+  }));
+  if (!d.creo.length) $('creo').append(crea('li', {className: 'nada', textContent: 'Todavía nada. Déjale algún corazón.'}));
+  $('obras').replaceChildren(...d.obras.filter(o => o.mia || o.nota != null).slice(0, 8).map(o => {
+    const li = crea('li', {}, crea('b', {textContent: o.nombre}), o.estilo ? `, ${o.estilo}` : o.mia ? '' : ', de la memoria');
+    if (o.idea) li.append(crea('p', {textContent: o.idea}));
+    const espera = o.espero?.nota;
+    if (espera != null || o.nota != null) {
+      const r = crea('div', {className: 'nota'}), dice = [espera != null && `esperaba un ${coma(espera)}`, o.nota != null ? `ha sacado un ${coma(o.nota)}` : 'aún no sabe qué te parece'].filter(Boolean).join(' y ');
+      if (espera != null) r.append(Object.assign(crea('i'), {style: `left:${espera * 10}%`}));
+      if (o.nota != null) r.append(Object.assign(crea('i', {className: 'fue'}), {style: `left:${o.nota * 10}%`}));
+      li.append(r, crea('p', {textContent: dice[0].toUpperCase() + dice.slice(1) + (o.corazones ? `. ${o.corazones === 1 ? 'Un corazón' : o.corazones + ' corazones'}` : '') + '.'}));
+    }
+    return li;
+  }));
+  if (!$('obras').children.length) $('obras').append(crea('li', {className: 'nada', textContent: 'Todavía nada.'}));
+}
+alClic('gusta', () => aPlaca('gusta'));
+alClic('nogusta', () => aPlaca('nogusta'));
+
 function escuchaCerebro() {
   return new Promise(listo => cerebro.vivo(m => { oye(m); listo(); }, () => {
     if (placa) parte('El cerebro no contesta. Sigo intentándolo.');
@@ -844,9 +919,12 @@ function oye(m) {
     case 'todo':
       for (const id of [...placas.keys()]) if (!m.placas.some(p => p.id === id)) oye({que: 'adios', id});
       oye({que: 'mente', ...m.mente});
+      if (m.diario) cuaderno(m.diario);
       for (const p of m.placas) oye({que: 'placa', placa: p});
       ponPlacas();
       break;
+    case 'diario': cuaderno(m.diario); break;
+    case 'gusta': if (mia) $('parteTexto').textContent = m.t ? `Le has dejado un corazón sobre «${m.t}».` : 'Le has dejado un corazón.'; break;
     case 'mente': {
       const cambia = mente?.lista !== m.lista || mente.motivo !== m.motivo;
       mente = m;

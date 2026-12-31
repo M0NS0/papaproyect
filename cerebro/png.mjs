@@ -38,9 +38,23 @@ export async function pngDe565(px, w, h, k = 1) {
     }
     for (let q = 1; q < k; q++) puntos.copyWithin(fila + q * largo, fila, fila + largo);
   }
+  return empaqueta(puntos, w * k, h * k);
+}
+// Varias fotos RGBA del mismo tamaño en una sola hoja, de izquierda a derecha y de arriba abajo.
+export async function hojaDeFotos(fotos, w, h, columnas = 2, borde = 6) {
+  const filas = Math.ceil(fotos.length / columnas), W = columnas * w + (columnas - 1) * borde, H = filas * h + (filas - 1) * borde;
+  const largo = 1 + W * 3, puntos = new Uint8Array(largo * H).fill(128);
+  for (let y = 0; y < H; y++) puntos[y * largo] = 0;
+  fotos.forEach((f, n) => {
+    const x0 = (n % columnas) * (w + borde), y0 = Math.floor(n / columnas) * (h + borde);
+    for (let y = 0; y < h; y++) for (let x = 0, o = y * w * 4, d = (y0 + y) * largo + 1 + x0 * 3; x < w; x++, o += 4) puntos[d++] = f[o], puntos[d++] = f[o + 1], puntos[d++] = f[o + 2];
+  });
+  return empaqueta(puntos, W, H);
+}
+async function empaqueta(puntos, w, h) {
   const cabecera = new Uint8Array(13), v = new DataView(cabecera.buffer);
-  v.setUint32(0, w * k);
-  v.setUint32(4, h * k);
+  v.setUint32(0, w);
+  v.setUint32(4, h);
   cabecera.set([8, 2, 0, 0, 0], 8);  // 8 bits por canal, color sin paleta
   const trozos = [Uint8Array.of(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a), trozo('IHDR', cabecera), trozo('IDAT', await aprieta(puntos)), trozo('IEND', new Uint8Array(0))];
   const png = new Uint8Array(trozos.reduce((s, t) => s + t.length, 0));

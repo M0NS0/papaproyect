@@ -5,8 +5,10 @@
 //                                  ⇅
 //                               Claude
 //
+// Claude puede ser el Claude Code de este ordenador, con tu plan y sin clave, o la API, con clave.
 // Se ajusta con cerebro/.env (mira .env.ejemplo). Se arranca con «npm start», o con «npm run cable»
 // si la placa va por USB.
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import net from 'node:net';
@@ -14,16 +16,20 @@ import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { Director, SinMente, mal, mando, texto } from './director.mjs';
+import { CUADERNO, Diario } from './diario.mjs';
 import { Memoria } from './memoria.mjs';
-import { Mente } from './mente.mjs';
+import { MenteCode } from './mente-code.mjs';
 import { cablesPosibles, esDeCasa, esperaPlacas, vigilaCable } from './placas.mjs';
+import { Taller } from './taller.mjs';
 
 const AQUI = import.meta.dirname, RAIZ = path.join(AQUI, '..');
 try { process.loadEnvFile(path.join(AQUI, '.env')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
 const E = process.env;
 const numero = (v, si) => { const n = parseFloat(String(v ?? '').replace(',', '.')); return n >= 0 ? n : si; };
-const MODELO = E.MODELO || 'claude-opus-5-6', ESFUERZO = E.ESFUERZO || 'medium';
-const PRESUPUESTO = numero(E.PRESUPUESTO_DIA, 1), CADA = numero(E.CADA_MINUTOS, 3);
+// Sin decir nada: la API si hay una clave puesta, y si no, Claude Code.
+const CODE = E.MENTE ? E.MENTE === 'code' : !(E.ANTHROPIC_API_KEY || E.ANTHROPIC_AUTH_TOKEN || E.ANTHROPIC_PROFILE);
+const MODELO = E.MODELO || (CODE ? '' : 'claude-opus-5-6'), ESFUERZO = E.ESFUERZO || 'medium';
+const PRESUPUESTO = numero(E.PRESUPUESTO_DIA, 1), CADA = numero(E.CADA_MINUTOS, CODE ? 6 : 3);
 const PUERTO = numero(E.PUERTO, 7777), PUERTO_PLACAS = numero(E.PUERTO_PLACAS, 7778), PUERTO_VOZ = numero(E.PUERTO_VOZ, 7779);
 const SOLO_AQUI = E.SOLO_AQUI === '1', [, , haz, puertoCable] = process.argv;
 const CABLE = haz === 'cable' ? puertoCable || 'auto' : E.SERIE;
@@ -34,27 +40,32 @@ if (!['low', 'medium', 'high', 'xhigh', 'max'].includes(ESFUERZO)) {
 const cuenta = t => console.log(t);
 process.on('unhandledRejection', e => console.error('Algo ha fallado, pero sigo:', e));
 
-const memoria = new Memoria(E.MEMORIA || path.join(AQUI, 'memoria'));
-const mente = new Mente({
-  modelo: MODELO, esfuerzo: ESFUERZO, presupuesto: PRESUPUESTO, memoria,
-  persona: path.join(AQUI, 'demiurgo.md'), guia: path.join(RAIZ, 'docs/GENESIS.md'),
-});
+const CARPETA = E.MEMORIA || path.join(AQUI, 'memoria'), memoria = new Memoria(CARPETA), diario = new Diario(CARPETA);
+const comun = { modelo: MODELO, esfuerzo: ESFUERZO, memoria, persona: path.join(AQUI, 'demiurgo.md'), cuaderno: CUADERNO, guia: path.join(RAIZ, 'docs/GENESIS.md') };
+// El SDK de la API solo se carga si hace falta: con Claude Code no hay nada que instalar.
+const mente = CODE ? new MenteCode({ ...comun, programa: E.CLAUDE, hasta: numero(E.HASTA_DEL_PLAN, 60) })
+  : new (await import('./mente.mjs')).Mente({ ...comun, presupuesto: PRESUPUESTO });
+// Ensayar cuesta otra respuesta de Claude por universo. Con el plan va incluido; con la API se elige.
+const taller = (E.TALLER ? E.TALLER === '1' : CODE) ? new Taller(path.join(RAIZ, 'web/datos.js')) : null;
 
 // ---------------------------------------------------------------- las páginas que miran
 const miran = new Set();
-const deLaMente = () => ({ lista: !mente.impide(), motivo: mente.impide(), modelo: MODELO, gastado: memoria.gastado(), presupuesto: PRESUPUESTO, veces: memoria.gastos.veces });
+const deLaMente = () => ({ lista: !mente.impide(), motivo: mente.impide(), modelo: MODELO || mente.usa, gastado: memoria.gastado(), presupuesto: PRESUPUESTO, veces: memoria.gastos.veces, ...(CODE && { cuenta: mente.cuenta() }) });
 function avisa(m) {
   const t = `data: ${JSON.stringify(m)}\n\n`;
   for (const r of miran) r.write(t);
   if (m.que === 'ley') cuenta(`  ${m.t}`);
   else if (m.que === 'falta') cuenta(`  no se entendió: ${m.t}`);
+  else if (m.que === 'gusta') cuenta(`♥ ${m.t || ''}`);
   else if (m.que === 'respuesta') cuenta(`» ${m.pregunta} ${m.opcion}`);
   else if (m.que === 'parte' && !m.vivo) {
-    cuenta(`« ${m.t} Hoy van ${memoria.gastado().toFixed(3)} $.`);
+    cuenta(`« ${m.t} ${CODE ? mente.cuenta() : `Hoy van ${memoria.gastado().toFixed(3)} $`}.`);
     avisa({ que: 'mente', ...deLaMente() });
   }
 }
 setInterval(() => { for (const r of miran) r.write(': sigo aquí\n\n'); }, 20_000);
+let pendiente = null;
+diario.alCambiar(() => { pendiente ??= setTimeout(() => { pendiente = null; avisa({ que: 'diario', diario: diario.ficha() }); }, 250); });
 
 // ---------------------------------------------------------------- las placas
 const directores = new Map();  // por nombre de placa: si se va y vuelve, sigue donde estaba
@@ -68,7 +79,7 @@ function alLlegar(placa) {
     }
     if (!d) {
       if (directores.size >= 8) return placa.cierra();
-      directores.set(placa.id, d = new Director({ mente, memoria, avisa, cada: CADA, miran: () => miran.size > 0 }));
+      directores.set(placa.id, d = new Director({ mente, memoria, avisa, cada: CADA, miran: () => miran.size > 0, diario, taller }));
     }
     placa.on('adios', () => {
       if (d.placa !== placa) return;
@@ -118,7 +129,7 @@ const RUTAS = {
   // Lo que pasa en las placas, según pasa.
   'GET /api/vivo': (q, r) => {
     r.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', 'x-accel-buffering': 'no' });
-    r.write(`retry: 2000\ndata: ${JSON.stringify({ que: 'todo', mente: deLaMente(), placas: vivas().map(d => d.ficha()) })}\n\n`);
+    r.write(`retry: 2000\ndata: ${JSON.stringify({ que: 'todo', mente: deLaMente(), diario: diario.ficha(), placas: vivas().map(d => d.ficha()) })}\n\n`);
     miran.add(r);
     r.on('close', () => miran.delete(r));
   },
@@ -138,6 +149,12 @@ const RUTAS = {
     empieza();
     r.end();
     avisa({ que: 'mente', ...deLaMente() });
+  },
+  // Lo que la mente cree de la persona es de la persona: puede borrarlo.
+  'POST /api/diario': async (q, r) => {
+    const d = await lee(q);
+    if (!diario.olvida(d.olvida, +d.n)) mal(400, 'Eso no está en el diario.');
+    json(r, { bien: true });
   },
   // Lo que la persona hace con una placa desde la página.
   'POST /api/placa': async (q, r) => {
@@ -178,9 +195,13 @@ web.listen(PUERTO, SOLO_AQUI ? '127.0.0.1' : '0.0.0.0', async () => {
   const ips = SOLO_AQUI ? [] : Object.values(os.networkInterfaces()).flat().filter(i => i.family === 'IPv4' && !i.internal && esDeCasa(i.address)).map(i => i.address);
   cuenta(`Demiurgo\n  Página  http://localhost:${puerto}${ips.map(ip => `\n          http://${ip}:${puerto}  (desde el móvil, en la misma WiFi)`).join('')}`);
   await mente.despierta();
-  cuenta(mente.lista ? `  Mente   ${MODELO}, hasta ${PRESUPUESTO.toFixed(2)} $ al día; hoy van ${memoria.gastado().toFixed(3)} $` : `  Mente   ninguna. ${mente.motivo}\n          Todo lo demás funciona: los universos de la memoria y tus propias leyes.`);
+  cuenta(mente.lista && CODE ? `  Mente   Claude Code, con tu plan${MODELO ? ` (${MODELO})` : ''}. Por su cuenta gasta como mucho el ${mente.hasta} % de cada cinco horas` : mente.lista ? `  Mente   ${MODELO}, hasta ${PRESUPUESTO.toFixed(2)} $ al día; hoy van ${memoria.gastado().toFixed(3)} $` : `  Mente   ninguna. ${mente.motivo}\n          Todo lo demás funciona: los universos de la memoria y tus propias leyes.`);
   cuenta(`  Placas  las espero por WiFi en el puerto ${PUERTO_PLACAS}${CABLE ? ` y por el cable (${CABLE})` : ''}`);
   if (!CABLE) for (const c of await cablesPosibles()) cuenta(`          Hay algo por USB en ${c.ruta} (${c.chip}). Si es la placa, para usar el cable: npm run cable ${c.ruta}`);
+  if (E.ABRE === '1') {  // quien arranca con doble clic quiere ver algo
+    const [con, ...que] = process.platform === 'win32' ? ['cmd', '/c', 'start', ''] : process.platform === 'darwin' ? ['open'] : ['xdg-open'];
+    spawn(con, [...que, `http://localhost:${puerto}`], { stdio: 'ignore', detached: true, windowsHide: true }).on('error', () => {}).unref();
+  }
   setInterval(() => { for (const d of directores.values()) d.late(); }, 1000);
   setInterval(async () => {
     if (mente.lista || !await mente.despierta()) return;
@@ -202,6 +223,7 @@ web.listen(PUERTO, SOLO_AQUI ? '127.0.0.1' : '0.0.0.0', async () => {
 function adios() {
   for (const d of vivas()) d.placa.manda('!piensa 0\n!atento 0\n!adios');
   memoria.escribe();
+  diario.escribe();
   setTimeout(() => process.exit(0), 150);
 }
 process.on('SIGINT', adios);
